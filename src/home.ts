@@ -28,11 +28,10 @@ export function homePage(projects: Project[]): string {
   const cards = projects.map((p) => `
     <article class="card"><span class="tag">Demo</span><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p>
       <div class="row"><a class="btn" href="/${esc(p.slug)}/">Probar la demo →</a>
-      ${p.guide ? `<a class="link" href="${esc(p.guide)}">Instalar gratis</a>` : ''}
-      ${p.repo ? `<a class="link" href="${esc(p.repo)}">Código</a>` : ''}</div></article>`).join('')
+      ${p.access ? `<a class="link" href="${esc(p.access)}">Para suscriptores del Laboratorio</a>` : ''}</div></article>`).join('')
   return PAGE('Demos · hglab', `
     <h1>Demos de hglab</h1>
-    <p class="lead">Proyectos gratuitos que puedes probar aquí mismo y luego instalar en tu propia cuenta. Las demos usan datos de ejemplo: no hace falta registrarse.</p>
+    <p class="lead">Proyectos que puedes probar aquí mismo. Las demos usan datos de ejemplo: no hace falta registrarse. Descargarlos e instalarlos en tu propia cuenta es para suscriptores del Laboratorio.</p>
     <section class="grid">${cards || '<p>Pronto habrá demos aquí.</p>'}</section>
     <footer>Hecho por <a class="link" href="https://hglab.co">hglab.co</a></footer>`)
 }

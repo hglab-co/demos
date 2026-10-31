@@ -17,7 +17,7 @@ navegador ──▶ demos.hglab.co/meetings/api/x ──▶ [router] ──▶ s
 
 | Ruta | Proyecto | Servicio |
 |---|---|---|
-| `/meetings/` | [hglab Meetings](https://github.com/hglab-co/meetings) | `hglab-meetings-demo` |
+| `/meetings/` | hglab Meetings (código privado, para suscriptores del Laboratorio) | `hglab-meetings-demo` |
 
 ## Agregar un proyecto
 

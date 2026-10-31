@@ -10,7 +10,7 @@
    La receta que usa Meetings: la demo corre **entera en el navegador** (datos de ejemplo en `localStorage`, API simulada) y el
    Worker no tiene bindings ni secretos. Si tu demo necesita servidor, ponle topes por persona y por día y datos aislados.
 4. **Cookies y redirects:** cualquier `Path` sirve (el router lo acota a `/NOMBRE/`), y los redirects pueden ser `/x` (se vuelven `/NOMBRE/x`).
-5. Tiene un **enlace de instalación** (botón Deploy o guía) para quien quiera su propia copia.
+5. Dice cómo conseguirlo: si es de pago, enlaza al Laboratorio (`access` en `projects.ts`); **no enlaces repositorios privados ni guías públicas de instalación**.
 
 ## Pasos
 

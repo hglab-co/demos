@@ -16,7 +16,7 @@ test('la portada lista las demos con sus enlaces', async () => {
   const r = await get('/', {})
   assert.equal(r.status, 200)
   const t = await r.text()
-  assert.match(t, /hglab Meetings/); assert.match(t, /href="\/meetings\/"/); assert.match(t, /Instalar gratis/)
+  assert.match(t, /hglab Meetings/); assert.match(t, /href="\/meetings\/"/); assert.match(t, /Para suscriptores del Laboratorio/); assert.doesNotMatch(t, /gratis|github\.com/i)
 })
 
 test('/slug redirige a /slug/ conservando la consulta', async () => {
