@@ -16,7 +16,7 @@ export const PROJECTS: Project[] = [
     title: 'hglab Meetings',
     description: 'Graba tus reuniones y obtén el acta con IA y las tareas con responsable y fecha en un tablero Kanban. La demo usa datos de ejemplo y corre en tu navegador. Disponible para suscriptores del Laboratorio.',
     binding: 'MEETINGS',
-    access: 'https://hglab.co/laboratorio',
+    access: 'https://hglab.co/laboratorio/meetings',
   },
 ]
 
