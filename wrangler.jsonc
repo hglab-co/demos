@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "hglab-demos",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-01-01",
+
+  // Cada proyecto con demo es otro Worker, conectado por un "service binding".
+  // Para agregar uno: ver docs/agregar-proyecto.md (binding aquí + una entrada en src/projects.ts).
+  "services": [
+    { "binding": "MEETINGS", "service": "hglab-meetings-demo" }
+  ],
+
+  // Dominio propio. La zona hglab.co debe estar en esta cuenta de Cloudflare.
+  "routes": [
+    { "pattern": "demos.hglab.co", "custom_domain": true }
+  ]
+}
