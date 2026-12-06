@@ -129,8 +129,8 @@ describe('detectRecurring sobre SAMPLE_STATEMENT', () => {
   const subs = detectRecurring(txs);
   const byKey = (k) => subs.filter((s) => s.merchantKey === k);
 
-  test('el ejemplo tiene fechas dentro de sep-nov 2026 y ~60 líneas', () => {
-    assert.ok(txs.length >= 55 && txs.length <= 70, `tx: ${txs.length}`);
+  test('el ejemplo tiene fechas dentro de sep-nov 2026 y ~115 líneas (60 base + gastos hormiga)', () => {
+    assert.ok(txs.length >= 55 && txs.length <= 130, `tx: ${txs.length}`);
     assert.ok(txs.every((t) => t.date >= '2026-09-01' && t.date <= '2026-11-30'));
     assert.ok(txs.some((t) => t.currency === 'USD') && txs.some((t) => t.currency === 'GTQ'));
   });

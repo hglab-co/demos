@@ -813,7 +813,7 @@ export const MERCHANTS = [
   // Otro
   M('uber-one', 'Uber One', 'Otro', ['UBER ONE']),
   M('rappi-prime', 'Rappi Prime', 'Otro', ['RAPPI PRIME', 'RAPPIPRIME']),
-  M('pedidosya-plus', 'PedidosYa Plus', 'Otro', ['PEDIDOSYA PLUS', 'PEDIDOS YA PLUS', 'PEDIDOSYA']),
+  M('pedidosya-plus', 'PedidosYa Plus', 'Otro', ['PEDIDOSYA PLUS', 'PEDIDOS YA PLUS', 'PEDIDOSYA PRIME']),
   M('tinder', 'Tinder', 'Otro', ['TINDER']),
   M('bumble', 'Bumble', 'Otro', ['BUMBLE']),
   M('audible', 'Audible', 'Otro', ['AUDIBLE'], cancel('https://www.audible.com/account/overview', 'fácil')),
@@ -960,6 +960,8 @@ export function detectRecurring(transactions) {
     const merchant = matchMerchant(t.description);
     // Retiros de cajero, transferencias, pagos de tarjeta, etc. no son suscripciones.
     if (!merchant && NOT_A_SUBSCRIPTION.test(fold(t.description))) continue;
+    // Cafés, comida rápida, delivery, viajes en app... se repiten pero son gastos hormiga (ver detectAntSpending).
+    if (!merchant && isAntMerchant(t.description)) continue;
     const clean = merchant ? null : normalizeMerchant(t.description);
     const key = merchant ? merchant.key : `x-${slug(clean)}`;
     const gk = `${key}|${t.currency}`;
@@ -1297,77 +1299,539 @@ export function cancelLetter(subscription, user = {}) {
 }
 
 /* ========================================================================== */
+/* Gastos hormiga (v2)                                                        */
+/* ========================================================================== */
+
+// "Pequeña" = a lo sumo este monto por compra (por moneda). Otras monedas: USD 10 convertido.
+const ANT_LIMIT = { GTQ: 75, USD: 10, MXN: 200, COP: 40000, EUR: 10, PAB: 10 };
+const antLimit = (currency) => ANT_LIMIT[currency] ?? Math.round(10 * (RATES[currency] || 1));
+
+const ANT_CATEGORIES = ['Café', 'Comida rápida', 'Delivery', 'Tienda y snacks', 'Transporte por app', 'Antojos', 'Otros pequeños'];
+
+// Patrones sobre texto "fold" (MAYÚSCULAS, sin acentos, símbolos como espacio). El orden importa: lo específico primero.
+const A = (key, name, category, re) => ({ key, name, category, re });
+const ANT_MERCHANTS = [
+  // Delivery antes que "Uber"/"Rappi" sueltos
+  A('uber-eats', 'Uber Eats', 'Delivery', /\bUBER ?EATS\b/),
+  A('rappi', 'Rappi', 'Delivery', /\bRAPPI\b/),
+  A('pedidosya', 'PedidosYa', 'Delivery', /\bPEDIDOS ?YA\b/),
+  A('hugo-app', 'Hugo App', 'Delivery', /\bHUGO (?:APP|DELIVERY)\b|\bHUGOAPP\b/),
+  A('didi-food', 'DiDi Food', 'Delivery', /\bDIDI ?FOOD\b/),
+  A('ifood', 'iFood', 'Delivery', /\bI ?FOOD\b/),
+  // Café
+  A('starbucks', 'Starbucks', 'Café', /\bSTARBUCKS\b/),
+  A('cafe-barista', 'Café Barista', 'Café', /\bCAFE BARISTA\b|\bBARISTA\b/),
+  A('juan-valdez', 'Juan Valdez', 'Café', /\bJUAN VALDEZ\b/),
+  A('tim-hortons', 'Tim Hortons', 'Café', /\bTIM HORTON/),
+  A('cafe-saul', 'Café Saúl', 'Café', /\bCAFE SAUL\b/),
+  A('cafe', 'Café', 'Café', /\bCAFE\b|\bCAFETERIA\b|\bCOFFEE\b/),
+  // Comida rápida
+  A('mcdonalds', "McDonald's", 'Comida rápida', /\bMC ?DONALD/),
+  A('pollo-campero', 'Pollo Campero', 'Comida rápida', /\bPOLLO CAMPERO\b|\bCAMPERO\b/),
+  A('burger-king', 'Burger King', 'Comida rápida', /\bBURGER KING\b/),
+  A('taco-bell', 'Taco Bell', 'Comida rápida', /\bTACO BELL\b/),
+  A('pizza-hut', 'Pizza Hut', 'Comida rápida', /\bPIZZA HUT\b/),
+  A('dominos', "Domino's", 'Comida rápida', /\bDOMINO/),
+  A('little-caesars', 'Little Caesars', 'Comida rápida', /\bLITTLE CAESAR/),
+  A('kfc', 'KFC', 'Comida rápida', /\bKFC\b|\bKENTUCKY FRIED\b/),
+  A('subway', 'Subway', 'Comida rápida', /\bSUBWAY\b/),
+  A('wendys', "Wendy's", 'Comida rápida', /\bWENDY/),
+  A('pollo-granjero', 'Pollo Granjero', 'Comida rápida', /\bPOLLO GRANJERO\b|\bGRANJERO\b/),
+  // Tienda y snacks
+  A('oxxo', 'Oxxo', 'Tienda y snacks', /\bOXXO\b/),
+  A('7-eleven', '7-Eleven', 'Tienda y snacks', /\b7 ?ELEVEN\b|\bSEVEN ELEVEN\b/),
+  A('super-24', 'Super 24', 'Tienda y snacks', /\bSUPER 24\b/),
+  A('pronto', 'Pronto', 'Tienda y snacks', /\bPRONTO\b/),
+  A('circle-k', 'Circle K', 'Tienda y snacks', /\bCIRCLE K\b/),
+  A('gasolinera-shop', 'Tienda de gasolinera', 'Tienda y snacks', /\b(?:GASOLINERA|SHELL|TEXACO|PUMA|UNO|CHEVRON)\b.*\bSHOP\b|\bSHELL SELECT\b|\bUNO MART\b|\bON THE RUN\b/),
+  A('tienda', 'Tienda', 'Tienda y snacks', /\bTIENDA\b(?! (?:EN LINEA|ONLINE|VIRTUAL|APPLE|GOOGLE))/),
+  // Transporte por app
+  A('uber', 'Uber', 'Transporte por app', /\bUBER\b/),
+  A('indrive', 'inDrive', 'Transporte por app', /\bIN ?DRIVE\b/),
+  A('didi', 'DiDi', 'Transporte por app', /\bDIDI\b/),
+  A('cabify', 'Cabify', 'Transporte por app', /\bCABIFY\b/),
+  A('yango', 'Yango', 'Transporte por app', /\bYANGO\b/),
+  // Antojos
+  A('pops', 'Pops', 'Antojos', /\bPOPS\b/),
+  A('sarita', 'Sarita', 'Antojos', /\bSARITA\b/),
+  A('dunkin', 'Dunkin', 'Antojos', /\bDUNKIN\b/),
+  A('krispy-kreme', 'Krispy Kreme', 'Antojos', /\bKRISPY KREME\b/),
+  A('cinnabon', 'Cinnabon', 'Antojos', /\bCINNABON\b/),
+  A('panaderia', 'Panadería', 'Antojos', /\bPANADERIA\b|\bPASTELERIA\b|\bHELADERIA\b|\bHELADOS\b|\bREPOSTERIA\b/),
+];
+
+// Nunca son gasto hormiga: supermercado grande, farmacia, combustible, retiros, transferencias, depósitos.
+const ANT_EXCLUDE = new RegExp(
+  '\\b(?:SUPERMERCADO|HIPERMERCADO|SUPERMERCADOS|WALMART|PAIZ|LA TORRE|MAXI ?DESPENSA|DESPENSA FAMILIAR|SUPER SELECTOS|SUPER MERCADO|' +
+    'FARMACIA|FARMACIAS|FARMA|CAJERO|ATM|RETIRO|RETIRADA|TRANSFERENCIA|TRANSF|TRF|SPEI|ACH|DEPOSITO|NOMINA|ABONO|' +
+    'PAGO (?:DE )?(?:TARJETA|TC)|COMISION|INTERES|INTERESES|IMPUESTO|COMBUSTIBLE|DIESEL|GASOLINA|SUPER|REGULAR)\\b',
+);
+// Gasolinera / servicentro sin "SHOP" = combustible.
+const FUEL_RE = /\b(?:GASOLINERA|SERVICENTRO|SHELL|TEXACO|PUMA|UNO|CHEVRON|DELTA)\b/;
+const SHOP_RE = /\bSHOP\b|\bSELECT\b|\bMART\b|\bON THE RUN\b/;
+
+/** Devuelve la entrada del diccionario hormiga, 'excluir' o null (comercio desconocido). */
+function antMatch(description) {
+  const f = fold(description);
+  if (!f) return 'excluir';
+  if (ANT_EXCLUDE.test(f) && !/\bSUPER 24\b/.test(f)) return 'excluir';
+  if (FUEL_RE.test(f) && !SHOP_RE.test(f)) return 'excluir';
+  for (const m of ANT_MERCHANTS) if (m.re.test(f)) return m;
+  return null;
+}
+
+const txSig = (t) => `${t.date}|${t.description}|${t.amount}|${t.currency}`;
+
+/** ¿Esta descripción es de un comercio del diccionario de gastos hormiga? (la usa detectRecurring para no confundirlos con suscripciones) */
+const isAntMerchant = (description) => {
+  const m = antMatch(description);
+  return !!m && m !== 'excluir' && m.key !== 'tienda'; // "tienda" suelta es muy genérica: se deja a la detección normal
+};
+
+function periodDaysOf(txs) {
+  let lo = null;
+  let hi = null;
+  for (const t of txs) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) continue;
+    if (lo === null || t.date < lo) lo = t.date;
+    if (hi === null || t.date > hi) hi = t.date;
+  }
+  return lo === null ? 0 : daysBetween(lo, hi) + 1;
+}
+
+/**
+ * detectAntSpending(transactions, { subscriptions }) -> AntReport (ver CONTRATO.md)
+ * Compras pequeñas y frecuentes. Excluye suscripciones, supermercado grande, farmacia, combustible,
+ * retiros y transferencias. periodDays = rango de fechas del estado (ambos extremos incluidos);
+ * monthly = total / periodDays * 30.4; annual = monthly * 12.
+ */
+export function detectAntSpending(transactions, { subscriptions } = {}) {
+  const txs = (transactions || []).filter((t) => t && /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && Number.isFinite(t.amount) && t.amount > 0);
+  const periodDays = periodDaysOf(txs);
+  const empty = { items: [], byCategory: [], monthlyByCurrency: {}, annualByCurrency: {}, periodDays };
+  if (!txs.length) return empty;
+
+  // Cargos que ya son una suscripción (por ocurrencia), salvo series falsas de comercios hormiga conocidos.
+  const subSigs = new Set();
+  for (const s of subscriptions || []) {
+    if (!s || !Array.isArray(s.occurrences)) continue;
+    for (const o of s.occurrences) subSigs.add(txSig({ currency: s.currency, ...o }));
+  }
+
+  const groups = new Map();
+  const add = (key, name, category, t) => {
+    const cur = t.currency || 'GTQ';
+    const gk = `${key}|${cur}`;
+    if (!groups.has(gk)) groups.set(gk, { key, name, category, currency: cur, txs: [], generic: category === 'Otros pequeños' });
+    groups.get(gk).txs.push({ ...t, currency: cur });
+  };
+
+  for (const t of txs) {
+    const cur = t.currency || 'GTQ';
+    if (t.amount > antLimit(cur)) continue;
+    if (matchMerchant(t.description)) continue; // servicio de suscripción conocido
+    const am = antMatch(t.description);
+    if (am === 'excluir') continue;
+    const sig = txSig({ ...t, currency: cur });
+    if (am) {
+      add(am.key, am.name, am.category, t);
+      continue;
+    }
+    if (subSigs.has(sig)) continue;
+    const clean = normalizeMerchant(t.description);
+    if (!clean || /^\d+$/.test(clean)) continue;
+    add(`x-${slug(clean)}`, titleCase(clean), 'Otros pequeños', t);
+  }
+
+  const items = [];
+  for (const g of groups.values()) {
+    if (g.generic ? g.txs.length < 4 : g.txs.length < 2) continue;
+    const sorted = g.txs.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const total = round2(sorted.reduce((s, t) => s + t.amount, 0));
+    const days = Math.max(periodDays, 1);
+    const monthly = round2((total / days) * 30.4);
+    items.push({
+      key: g.key,
+      name: g.name,
+      category: g.category,
+      count: sorted.length,
+      total,
+      currency: g.currency,
+      avgTicket: round2(total / sorted.length),
+      perWeek: round2((sorted.length / days) * 7),
+      monthlyProjection: monthly,
+      annualProjection: round2(monthly * 12),
+      examples: sorted.slice(0, 5),
+    });
+  }
+  items.sort((a, b) => toUSD(b.monthlyProjection, b.currency) - toUSD(a.monthlyProjection, a.currency));
+
+  const catMap = new Map();
+  for (const it of items) {
+    const ck = `${it.category}|${it.currency}`;
+    if (!catMap.has(ck)) catMap.set(ck, { category: it.category, count: 0, total: 0, currency: it.currency, monthlyProjection: 0, annualProjection: 0 });
+    const c = catMap.get(ck);
+    c.count += it.count;
+    c.total += it.total;
+    c.monthlyProjection += it.monthlyProjection;
+    c.annualProjection += it.annualProjection;
+  }
+  const byCategory = [...catMap.values()]
+    .map((c) => ({ ...c, total: round2(c.total), monthlyProjection: round2(c.monthlyProjection), annualProjection: round2(c.annualProjection) }))
+    .sort((a, b) => toUSD(b.monthlyProjection, b.currency) - toUSD(a.monthlyProjection, a.currency));
+
+  const monthlyByCurrency = {};
+  const annualByCurrency = {};
+  for (const it of items) {
+    monthlyByCurrency[it.currency] = round2((monthlyByCurrency[it.currency] || 0) + it.monthlyProjection);
+    annualByCurrency[it.currency] = round2((annualByCurrency[it.currency] || 0) + it.annualProjection);
+  }
+  return { items, byCategory, monthlyByCurrency, annualByCurrency, periodDays };
+}
+
+/* ========================================================================== */
+/* Reto semanal (.ics)                                                        */
+/* ========================================================================== */
+
+const CAT_NOUN = {
+  'Café': ['café', 'cafés'],
+  'Comida rápida': ['comida rápida', 'comidas rápidas'],
+  'Delivery': ['pedido de delivery', 'pedidos de delivery'],
+  'Tienda y snacks': ['compra en la tienda', 'compras en la tienda'],
+  'Transporte por app': ['viaje en app', 'viajes en app'],
+  'Antojos': ['antojo', 'antojos'],
+  'Otros pequeños': ['compra pequeña', 'compras pequeñas'],
+};
+const nounFor = (category, n) => (CAT_NOUN[category] || ['compra', 'compras'])[n === 1 ? 0 : 1];
+
+const MONEY_SYM = { GTQ: 'Q', USD: 'US$', MXN: 'MX$', EUR: '€', COP: 'COL$', PEN: 'S/', CRC: '₡', HNL: 'L', DOP: 'RD$' };
+/** Monto redondeado y con símbolo: Q7,680 · US$ 24 */
+function fmtShort(amount, currency) {
+  const n = Math.round(Math.abs(amount)).toLocaleString('en-US');
+  const sym = MONEY_SYM[currency];
+  return sym ? `${sym}${n}` : `${currency} ${n}`;
+}
+
+const BYDAY = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+
+/**
+ * buildChallengeIcs(item, { weeks = 4, weekday = 1, hour = 8, goalPerWeek, start })
+ * Recordatorio semanal (RRULE) tipo "Reto Poda: esta semana máximo 2 cafés (ahorras Q120)".
+ * weekday: 1 = lunes ... 7 = domingo. goalPerWeek por defecto = la mitad de lo que gastas hoy.
+ * start (opcional, 'YYYY-MM-DD'): primer día; si no, el próximo weekday.
+ */
+export function buildChallengeIcs(item, opts = {}) {
+  const it = item || {};
+  const weeks = Math.max(1, Math.floor(opts.weeks ?? 4));
+  const weekday = Math.min(7, Math.max(1, Math.floor(opts.weekday ?? 1)));
+  const hour = Math.min(23, Math.max(0, Math.floor(opts.hour ?? 8)));
+  const currency = it.currency || 'GTQ';
+  const category = it.category || 'Otros pequeños';
+  const count = Number(it.count) || 0;
+  const perWeek = Number.isFinite(it.perWeek) ? it.perWeek : 0;
+  const avg = Number.isFinite(it.avgTicket) ? it.avgTicket : count ? (Number(it.total) || 0) / count : 0;
+  const goal = Math.max(0, Math.floor(opts.goalPerWeek ?? Math.floor(perWeek / 2)));
+  const saved = Math.max(0, Math.round((perWeek - goal) * avg));
+  const goalText = goal === 0 ? `ningún ${nounFor(category, 1)}` : `máximo ${goal} ${nounFor(category, goal)}`;
+  const title = `Reto Poda: esta semana ${goalText}${saved ? ` (ahorras ${fmtShort(saved, currency)})` : ''}`;
+  const desc = [
+    perWeek ? `Hoy gastas en promedio ${perWeek.toFixed(1)} ${nounFor(category, 2)} por semana${avg ? ` (${fmtShort(avg, currency)} cada uno)` : ''}.` : '',
+    `Meta de esta semana: ${goal === 0 ? 'ninguno' : `máximo ${goal}`}.`,
+    saved ? `Si lo cumples, ahorras unos ${fmtShort(saved, currency)} esta semana.` : '',
+    'Creado con Poda (hglab.co).',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const now = new Date();
+  const today = isoFromUTC(now);
+  let startIso = /^\d{4}-\d{2}-\d{2}$/.test(opts.start || '') ? opts.start : null;
+  if (!startIso) {
+    const dow = ((new Date(utcMs(today)).getUTCDay() + 6) % 7) + 1; // 1 = lunes
+    startIso = addDays(today, (weekday - dow + 7) % 7 || 7);
+  }
+  const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+  const startDow = ((new Date(utcMs(startIso)).getUTCDay() + 6) % 7);
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//hglab.co//Poda//ES',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:Poda - reto semanal',
+    'BEGIN:VEVENT',
+    `UID:poda-reto-${slug(it.key || category)}-${startIso.replace(/-/g, '')}-${Math.random().toString(36).slice(2, 8)}@poda.hglab.co`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${startIso.replace(/-/g, '')}T${pad(hour)}0000`,
+    'DURATION:PT15M',
+    `RRULE:FREQ=WEEKLY;COUNT=${weeks};BYDAY=${BYDAY[startDow]}`,
+    `SUMMARY:${icsEscape(title)}`,
+    `DESCRIPTION:${icsEscape(desc)}`,
+    'TRANSP:TRANSPARENT',
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${icsEscape(title)}`,
+    'TRIGGER:PT0M',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  return lines.map(foldLine).join('\r\n') + '\r\n';
+}
+
+/* ========================================================================== */
+/* Frases simples para la pantalla principal                                  */
+/* ========================================================================== */
+
+const joinY = (parts) => (parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`);
+const sortedCurrencies = (obj) => Object.keys(obj).sort((a, b) => toUSD(obj[b], b) - toUSD(obj[a], a));
+const moneyList = (obj) => joinY(sortedCurrencies(obj).map((c) => fmtShort(obj[c], c)));
+const slugAction = (s) => stripAccents(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+function spanText(periodDays) {
+  if (periodDays >= 45) {
+    const m = Math.round(periodDays / 30.4);
+    return `${m} ${m === 1 ? 'mes' : 'meses'}`;
+  }
+  return `${periodDays} ${periodDays === 1 ? 'día' : 'días'}`;
+}
+
+const MAX_INSIGHTS = 6;
+
+/**
+ * insights({ subscriptions, ant, transactions }) -> [{ level: 'ojo'|'bien'|'dato', title, text, action? }]
+ * Entre 3 y 6 frases muy simples, con tuteo; lo más caro primero y un "bien" si algo va bajo control.
+ */
+export function insights({ subscriptions, ant, transactions } = {}) {
+  const txs = transactions || [];
+  const subs = subscriptions || (txs.length ? detectRecurring(txs) : []);
+  const report = ant || (txs.length ? detectAntSpending(txs, { subscriptions: subs }) : { items: [], byCategory: [], monthlyByCurrency: {}, annualByCurrency: {}, periodDays: 0 });
+  const periodDays = report.periodDays || periodDaysOf(txs);
+  const span = spanText(periodDays || 30);
+
+  const ojos = []; // { score (USD al año), insight }
+  const goods = [];
+
+  // Gastos hormiga por categoría (lo más caro primero).
+  for (const c of report.byCategory) {
+    const word = nounFor(c.category, c.count);
+    ojos.push({
+      score: toUSD(c.annualProjection, c.currency),
+      insight: {
+        level: 'ojo',
+        title: `${c.category}: ${fmtShort(c.monthlyProjection, c.currency)} al mes`,
+        text: `Fueron ${c.count} ${word} en ${span}. Al año serían ${fmtShort(c.annualProjection, c.currency)}.`,
+        action: `reto-${slugAction(c.category)}`,
+      },
+    });
+  }
+
+  // Suscripciones.
+  const activeSubs = subs.filter((s) => s && Number.isFinite(s.annualCost));
+  if (activeSubs.length) {
+    const sum = summarize(activeSubs);
+    const annualUSD = Object.entries(sum.annualByCurrency).reduce((s, [c, v]) => s + toUSD(v, c), 0);
+    ojos.push({
+      score: annualUSD * 0.9,
+      insight: {
+        level: 'ojo',
+        title: `Suscripciones: ${moneyList(sum.monthlyByCurrency)} al mes`,
+        text: `Tienes ${sum.count} cobros que se repiten. Al año serían ${moneyList(sum.annualByCurrency)}. Revisa cuáles ya no usas.`,
+        action: 'podar-suscripciones',
+      },
+    });
+  }
+  for (const s of activeSubs) {
+    for (const a of s.alerts || []) {
+      const annual = toUSD(s.annualCost, s.currency);
+      if (a.type === 'duplicado') {
+        ojos.push({
+          score: annual * 1.5,
+          insight: {
+            level: 'ojo',
+            title: `Pagas ${s.name} más de una vez`,
+            text: `Hay dos cobros de ${s.name}. Si cancelas uno, ahorras ${fmtShort(s.annualCost, s.currency)} al año.`,
+            action: `podar-${s.id}`,
+          },
+        });
+      } else if (a.type === 'aumento') {
+        ojos.push({
+          score: annual * 0.5,
+          insight: { level: 'ojo', title: `${s.name} subió de precio`, text: `${a.message}. Ahora pagas ${fmtShort(s.annualCost, s.currency)} al año.`, action: `podar-${s.id}` },
+        });
+      } else if (a.type === 'prueba') {
+        ojos.push({
+          score: annual * 0.4,
+          insight: { level: 'ojo', title: `${s.name}: la prueba ya se cobra`, text: 'Era una prueba y ahora te cobran completo. ¿Lo sigues usando?', action: `podar-${s.id}` },
+        });
+      } else if (a.type === 'anual-proximo') {
+        ojos.push({
+          score: annual * 0.3,
+          insight: { level: 'ojo', title: `${s.name} se renueva pronto`, text: `${a.message}. Decide antes de que te cobren ${fmtShort(s.amount, s.currency)}.`, action: `podar-${s.id}` },
+        });
+      }
+    }
+  }
+  ojos.sort((a, b) => b.score - a.score);
+
+  // Lo que va bien.
+  const hasDup = activeSubs.some((s) => (s.alerts || []).some((a) => a.type === 'duplicado'));
+  const hasRise = activeSubs.some((s) => (s.alerts || []).some((a) => a.type === 'aumento'));
+  const seenCats = new Set(report.byCategory.map((c) => c.category));
+  const missing = ['Delivery', 'Comida rápida', 'Café', 'Transporte por app', 'Antojos'].filter((c) => !seenCats.has(c) && txs.length >= 10);
+  if (activeSubs.length && !hasDup && !hasRise) goods.push({ level: 'bien', title: 'Tus suscripciones están en orden', text: 'No vimos cobros repetidos ni subidas de precio. Sigue así.' });
+  if (missing.length) {
+    const what = { 'Delivery': 'pedidos de delivery', 'Comida rápida': 'comida rápida', 'Café': 'cafés', 'Transporte por app': 'viajes en app', 'Antojos': 'antojos' }[missing[0]];
+    goods.push({ level: 'bien', title: `Casi no gastas en ${what}`, text: `No vimos gastos repetidos en ${what}. Eso ya te ahorra dinero.` });
+  }
+  if (!report.items.length && txs.length) goods.push({ level: 'bien', title: 'Sin gastos hormiga', text: 'No vimos compras chiquitas que se repitan mucho. Vas muy bien.' });
+
+  const out = [];
+  const maxOjos = goods.length ? MAX_INSIGHTS - 1 : MAX_INSIGHTS;
+  for (const o of ojos) if (out.length < maxOjos) out.push(o.insight);
+  if (goods.length) out.push(goods[0]);
+
+  // Dato de contexto si hay pocas frases.
+  if (out.length < 3 && txs.length) {
+    const dates = txs.map((t) => t.date).sort();
+    out.push({ level: 'dato', title: 'Esto es lo que revisamos', text: `Miramos ${txs.length} movimientos entre el ${fmtDate(dates[0])} y el ${fmtDate(dates[dates.length - 1])}.` });
+  }
+  if (out.length < 3 && !txs.length && !subs.length) out.push({ level: 'dato', title: 'Aún no hay datos', text: 'Pega tu estado de cuenta y te decimos en qué se va tu dinero.' });
+  if (out.length < 3) out.push({ level: 'dato', title: 'Pega más meses', text: 'Mientras más meses pegues de tu estado de cuenta, más exactos son los números.' });
+  if (out.length < 3) out.push({ level: 'dato', title: 'Todo queda en tu teléfono', text: 'Lo revisamos aquí mismo, en tu navegador. Nada se sube a internet.' });
+  return out.slice(0, MAX_INSIGHTS);
+}
+
+/* ========================================================================== */
 /* Estado de cuenta de ejemplo                                                */
 /* ========================================================================== */
 
 // DATOS 100% FICTICIOS: "Banco Ejemplo", comercios locales inventados y montos
 // inventados para demostración. Nada de esto corresponde a una persona real.
-// Contiene 9 servicios recurrentes: Netflix (2 cuentas: duplicado), Spotify
+// Incluye además ~57 gastos hormiga (cafés, comida rápida, delivery, tienda, viajes en app) para probar
+// detectAntSpending; ninguno debe contarse como suscripción. Contiene 9 servicios recurrentes: Netflix (2 cuentas: duplicado), Spotify
 // (aumento en noviembre), ChatGPT Plus, Claude Pro, Canva (prueba de USD 1.00 y
 // luego cobro completo), Smart Fit, Google One, iCloud y Amazon Prime anual
 // (un solo cargo).
 export const SAMPLE_STATEMENT = [
   'Fecha,Descripción,Monto,Moneda',
   '01/09/2026,SUPERMERCADO CENTRAL ZONA 10 GUATEMALA,456.30,GTQ',
+  '01/09/2026,STARBUCKS ZONA 10 GUATEMALA,33.25,GTQ',
   '02/09/2026,GASOLINERA EL PORTAL GUATEMALA,250.00,GTQ',
+  '02/09/2026,TIENDA LA BENDICION,25.75,GTQ',
   '03/09/2026,SMART FIT GUATEMALA ZONA 10,275.00,GTQ',
   '04/09/2026,RESTAURANTE EL FOGON ZONA 14,187.50,GTQ',
+  '04/09/2026,UBER EATS HELP.UBER.COM,73.75,GTQ',
   '05/09/2026,DLO*NETFLIX.COM GUATEMALA,89.00,GTQ',
+  '05/09/2026,STARBUCKS ZONA 10 GUATEMALA,40.00,GTQ',
+  '05/09/2026,POLLO CAMPERO ZONA 9 GUATEMALA,57.25,GTQ',
   '06/09/2026,FARMACIA SAN RAFAEL ZONA 11,132.75,GTQ',
   '08/09/2026,SPOTIFY P3F2A1B2C1 STOCKHOLM SE,79.00,GTQ',
   '09/09/2026,CAFE LA ESQUINA,38.00,GTQ',
+  '09/09/2026,UBER *TRIP HELP.UBER.COM,52.50,GTQ',
   '10/09/2026,DEPOSITO NOMINA EMPRESA EJEMPLO,"7,500.00",GTQ',
   '11/09/2026,OPENAI *CHATGPT SUBSCR SAN FRANCISCO CA,20.00,USD',
   '12/09/2026,UBER *TRIP HELP.UBER.COM,48.25,GTQ',
+  '13/09/2026,STARBUCKS ZONA 10 GUATEMALA,41.00,GTQ',
   '14/09/2026,GOOGLE *GOOGLE ONE 650-253-0000 CA,2.99,USD',
+  '14/09/2026,UBER EATS HELP.UBER.COM,60.75,GTQ',
   '15/09/2026,AMAZON PRIME*2K4HT9 AMZN.COM/BILL WA,139.00,USD',
+  '15/09/2026,UBER EATS HELP.UBER.COM,55.25,GTQ',
+  '15/09/2026,UBER *TRIP HELP.UBER.COM,30.00,GTQ',
   '16/09/2026,SUPERMERCADO DEL BARRIO,312.40,GTQ',
+  '16/09/2026,PEDIDOSYA GUATEMALA,65.00,GTQ',
   '18/09/2026,CLINICA DENTAL SONRISA,450.00,GTQ',
+  '18/09/2026,CAFE BARISTA ZONA 14 GUATEMALA,34.25,GTQ',
   '19/09/2026,PAYPAL *NETFLIX 4029357733,89.00,GTQ',
   '19/09/2026,GASOLINERA EL PORTAL GUATEMALA,275.00,GTQ',
+  '19/09/2026,STARBUCKS ZONA 10 GUATEMALA,34.00,GTQ',
+  '19/09/2026,UBER *TRIP HELP.UBER.COM,48.25,GTQ',
+  '20/09/2026,OXXO ZONA 11 GUATEMALA,33.75,GTQ',
   '22/09/2026,CLAUDE.AI SUBSCRIPTION ANTHROPIC SAN FRANCISCO CA,20.00,USD',
   '23/09/2026,POLLO ASADO DON CHEPE,96.00,GTQ',
   '25/09/2026,LIBRERIA EL SABER,215.00,GTQ',
+  '25/09/2026,POLLO CAMPERO ZONA 9 GUATEMALA,69.00,GTQ',
   '27/09/2026,APPLE.COM/BILL ICLOUD 866-712-7753 CA,0.99,USD',
   '28/09/2026,FERRETERIA LA UNION,164.80,GTQ',
+  '30/09/2026,STARBUCKS ZONA 10 GUATEMALA,35.50,GTQ',
   '01/10/2026,COMPRA POS TIENDA LA BENDICION,45.00,GTQ',
+  '01/10/2026,MCDONALD\'S MIXCO GUATEMALA,67.00,GTQ',
   '03/10/2026,SMART FIT GUATEMALA ZONA 10,275.00,GTQ',
   '04/10/2026,RESTAURANTE EL FOGON ZONA 14,214.00,GTQ',
   '05/10/2026,DLO*NETFLIX.COM GUATEMALA,89.00,GTQ',
+  '06/10/2026,STARBUCKS ZONA 10 GUATEMALA,41.75,GTQ',
+  '06/10/2026,STARBUCKS ZONA 10 GUATEMALA,32.50,GTQ',
+  '06/10/2026,MCDONALD\'S MIXCO GUATEMALA,68.00,GTQ',
+  '06/10/2026,PEDIDOSYA GUATEMALA,61.75,GTQ',
   '07/10/2026,FARMACIA SAN RAFAEL ZONA 11,78.25,GTQ',
   '08/10/2026,SPOTIFY P3F2A1B2C1 STOCKHOLM SE,79.00,GTQ',
+  '08/10/2026,UBER *TRIP HELP.UBER.COM,46.50,GTQ',
   '09/10/2026,UBER *TRIP HELP.UBER.COM,35.60,GTQ',
   '10/10/2026,DEPOSITO NOMINA EMPRESA EJEMPLO,"7,500.00",GTQ',
   '11/10/2026,OPENAI *CHATGPT SUBSCR SAN FRANCISCO CA,20.00,USD',
   '12/10/2026,CANVA* 04512 SYDNEY AU,1.00,USD',
   '12/10/2026,GASOLINERA EL PORTAL GUATEMALA,262.50,GTQ',
   '14/10/2026,GOOGLE *GOOGLE ONE 650-253-0000 CA,2.99,USD',
+  '16/10/2026,STARBUCKS OAKLAND MALL GUATEMALA,41.75,GTQ',
   '17/10/2026,CINE CENTRO MIXCO,120.00,GTQ',
+  '17/10/2026,MCDONALD\'S MIXCO GUATEMALA,40.25,GTQ',
   '19/10/2026,PAYPAL *NETFLIX 4029357733,89.00,GTQ',
+  '19/10/2026,CAFE BARISTA ZONA 14 GUATEMALA,32.50,GTQ',
+  '19/10/2026,POLLO CAMPERO ZONA 9 GUATEMALA,69.50,GTQ',
+  '20/10/2026,OXXO ZONA 11 GUATEMALA,28.50,GTQ',
   '22/10/2026,CLAUDE.AI SUBSCRIPTION ANTHROPIC SAN FRANCISCO CA,20.00,USD',
+  '23/10/2026,STARBUCKS OAKLAND MALL GUATEMALA,34.75,GTQ',
+  '23/10/2026,CAFE BARISTA ZONA 14 GUATEMALA,28.00,GTQ',
   '24/10/2026,SUPERMERCADO DEL BARRIO,287.90,GTQ',
-  '29/10/2026,GASOLINERA EL PORTAL GUATEMALA,280.00,GTQ',
+  '24/10/2026,CAFE BARISTA ZONA 14 GUATEMALA,33.75,GTQ',
+  '24/10/2026,POLLO CAMPERO ZONA 9 GUATEMALA,50.00,GTQ',
+  '24/10/2026,TIENDA LA BENDICION,18.25,GTQ',
+  '26/10/2026,CAFE BARISTA ZONA 14 GUATEMALA,32.75,GTQ',
   '27/10/2026,APPLE.COM/BILL ICLOUD 866-712-7753 CA,0.99,USD',
+  '28/10/2026,PEDIDOSYA GUATEMALA,72.00,GTQ',
+  '29/10/2026,GASOLINERA EL PORTAL GUATEMALA,280.00,GTQ',
   '29/10/2026,AMAZON MKTP US*2H7KL SEATTLE WA,34.50,USD',
   '30/10/2026,PARQUEO CENTRO COMERCIAL,25.00,GTQ',
   '31/10/2026,PIZZERIA NAPOLI ZONA 15,165.00,GTQ',
+  '01/11/2026,POLLO CAMPERO ZONA 9 GUATEMALA,71.25,GTQ',
   '03/11/2026,SMART FIT GUATEMALA ZONA 10,275.00,GTQ',
+  '03/11/2026,UBER *TRIP HELP.UBER.COM,26.75,GTQ',
+  '04/11/2026,CAFE BARISTA ZONA 14 GUATEMALA,33.00,GTQ',
   '05/11/2026,DLO*NETFLIX.COM GUATEMALA,89.00,GTQ',
   '06/11/2026,FARMACIA SAN RAFAEL ZONA 11,156.40,GTQ',
+  '06/11/2026,MCDONALD\'S MIXCO GUATEMALA,51.25,GTQ',
   '08/11/2026,SPOTIFY P3F2A1B2C1 STOCKHOLM SE,89.00,GTQ',
+  '08/11/2026,STARBUCKS ZONA 10 GUATEMALA,42.25,GTQ',
   '09/11/2026,SUPERMERCADO DEL BARRIO,341.20,GTQ',
+  '09/11/2026,CAFE BARISTA ZONA 14 GUATEMALA,36.75,GTQ',
   '10/11/2026,DEPOSITO NOMINA EMPRESA EJEMPLO,"7,500.00",GTQ',
   '11/11/2026,OPENAI *CHATGPT SUBSCR SAN FRANCISCO CA,20.00,USD',
   '12/11/2026,CANVA* 04512 SYDNEY AU,15.00,USD',
+  '12/11/2026,STARBUCKS OAKLAND MALL GUATEMALA,37.00,GTQ',
   '13/11/2026,RESTAURANTE EL FOGON ZONA 14,198.50,GTQ',
   '14/11/2026,GOOGLE *GOOGLE ONE 650-253-0000 CA,2.99,USD',
+  '14/11/2026,CAFE BARISTA ZONA 14 GUATEMALA,31.25,GTQ',
+  '14/11/2026,OXXO ZONA 11 GUATEMALA,21.75,GTQ',
+  '14/11/2026,UBER *TRIP HELP.UBER.COM,28.50,GTQ',
+  '15/11/2026,OXXO ZONA 11 GUATEMALA,31.50,GTQ',
+  '16/11/2026,POLLO CAMPERO ZONA 9 GUATEMALA,56.25,GTQ',
+  '18/11/2026,UBER *TRIP HELP.UBER.COM,59.25,GTQ',
   '19/11/2026,PAYPAL *NETFLIX 4029357733,89.00,GTQ',
   '20/11/2026,UBER *TRIP HELP.UBER.COM,52.10,GTQ',
+  '20/11/2026,CAFE BARISTA ZONA 14 GUATEMALA,31.75,GTQ',
+  '21/11/2026,STARBUCKS ZONA 10 GUATEMALA,40.75,GTQ',
+  '21/11/2026,UBER EATS HELP.UBER.COM,74.00,GTQ',
   '22/11/2026,CLAUDE.AI SUBSCRIPTION ANTHROPIC SAN FRANCISCO CA,20.00,USD',
   '22/11/2026,GASOLINERA EL PORTAL GUATEMALA,268.00,GTQ',
   '24/11/2026,CAFE LA ESQUINA,42.00,GTQ',
+  '24/11/2026,UBER *TRIP HELP.UBER.COM,49.00,GTQ',
+  '25/11/2026,STARBUCKS ZONA 10 GUATEMALA,41.25,GTQ',
   '27/11/2026,APPLE.COM/BILL ICLOUD 866-712-7753 CA,0.99,USD',
+  '27/11/2026,STARBUCKS OAKLAND MALL GUATEMALA,32.00,GTQ',
+  '27/11/2026,CAFE BARISTA ZONA 14 GUATEMALA,33.75,GTQ',
+  '27/11/2026,CAFE BARISTA ZONA 14 GUATEMALA,28.75,GTQ',
   '28/11/2026,SUPERMERCADO CENTRAL ZONA 10 GUATEMALA,604.75,GTQ',
+  '28/11/2026,UBER EATS HELP.UBER.COM,55.00,GTQ',
   '29/11/2026,COMPRA POS TIENDA LA BENDICION,38.50,GTQ',
     'BANCO EJEMPLO - ESTADO DE CUENTA DE DEMOSTRACION - DATOS FICTICIOS',
 ].join('\n');
