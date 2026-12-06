@@ -34,3 +34,26 @@ Pruebas: 76/76 del motor, 13/13 del router; recorrido completo en navegador a tr
 3. Cobro con Paddle o Stripe (verificar que acepten vendedor en Guatemala; Lemon Squeezy ya no acepta registros).
 4. Páginas SEO generadas desde el diccionario de comercios, blog (por qué) + guía gratis del Laboratorio (cómo).
 5. Revisar con tu contador IVA/facturación SAT.
+
+---
+
+# v2 (6 dic 2026, después de las observaciones de Hugo)
+
+**Cambio de modelo:** Poda es **gratis para siempre**. Cobrar una suscripción por una app que quita suscripciones era contradictorio.
+Se paga con un banner discreto (sin videos ni pantallas completas), y más adelante con afiliados transparentes, un "Plus" de pago
+único opcional y B2B (cooperativas, bancos, bienestar financiero de empleados). Detalle y fuentes: `negocio/monetizacion-gratis.md`
+y `negocio/modelo-gratis.xlsx`.
+
+**Lo nuevo en la app**
+- Inicio con 2 botones gigantes: "Revisar mis gastos" y "Dividir una cuenta". Letra grande (botón A+), lenguaje simple, "Volver" siempre visible.
+- Gastos hormiga: café, comida rápida, delivery, tienda, transporte por app. La app los resume en tarjetas ("Café: Q326 al mes")
+  y ofrece un **reto semanal** con recordatorio en el calendario y aviso en el teléfono.
+- Dividir una cuenta: foto o texto del ticket, cosas editables, partes iguales o cada quien lo suyo, propina opcional y botón
+  "Cobrar por WhatsApp" por persona.
+- Fotos: se leen con Claude Haiku 5.5 en el Worker (`/api/leer-imagen`), con topes por persona y por día. Sin llave, la app pide escribir o pegar.
+- Instalable como app (PWA) en Android e iPhone sin tiendas, y funciona sin internet.
+
+**Costo de la IA:** unos USD 0.0005 por foto (USD 0.52 por 1.000 fotos). El banner la cubre unas 9 veces (supuesto de RPM USD 0.80).
+Solo con banner, los costos se cubren desde unos 1.250 usuarios activos al mes; para ganar más hacen falta afiliados o B2B.
+
+**Pruebas:** 133/133 del motor y la división + 4 del Worker; recorrido completo en el navegador (móvil y escritorio, claro y oscuro, sin internet).

@@ -60,7 +60,9 @@ const slug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 let toastTimer;
+let toastAt = 0;
 function toast(text) {
+  toastAt = Date.now();
   const t = $('#toast');
   t.textContent = text;
   t.classList.add('show');
@@ -177,6 +179,7 @@ function show(screen, arg = '') {
   if (screen === 'dividir') { const n = +arg || 1; arg = String(n > 1 && !split.items.length ? 1 : Math.min(Math.max(n, 1), 4)); }
 
   current.screen = screen; current.arg = arg;
+  if (Date.now() - toastAt > 400) $('#toast').classList.remove('show'); // no arrastrar avisos de otra pantalla
   if (screen === 'inicio') renderRetoHome();
   if (screen === 'podar') renderPodar(arg);
   if (screen === 'reto') renderReto(arg);
@@ -203,7 +206,7 @@ $('#brand').addEventListener('click', (e) => { e.preventDefault(); go('inicio');
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]');
   if (!b) return;
-  if (b.dataset.go === 'gastos' && b.dataset.reset) resetUploader('estado');
+  if (b.dataset.go === 'gastos') resetUploader('estado');
   if (b.dataset.go === 'dividir') resetSplit();
   go(b.dataset.go);
 });
@@ -403,7 +406,27 @@ const state = {
 };
 
 const findSub = (id) => state.subs.find((s) => s.id === id) || null;
-const findAnt = (key) => state.ant?.items?.find((i) => i.key === key) || null;
+/** Gastos hormiga agrupados por categoría (los retos son por categoría: "Café", no "Starbucks"). */
+function antGroups() {
+  const ant = state.ant;
+  if (!ant) return [];
+  const weeks = Math.max(1, (ant.periodDays || 30) / 7);
+  const cats = ant.byCategory?.length ? ant.byCategory : [];
+  return cats.map((c) => {
+    const items = (ant.items || []).filter((i) => i.category === c.category && i.currency === c.currency);
+    return {
+      key: slug(c.category) + (c.currency && c.currency !== 'GTQ' ? '-' + c.currency.toLowerCase() : ''),
+      name: c.category, category: c.category, currency: c.currency,
+      count: c.count, total: c.total,
+      avgTicket: c.count ? c.total / c.count : 0,
+      perWeek: c.count / weeks,
+      monthlyProjection: c.monthlyProjection, annualProjection: c.annualProjection,
+      items,
+    };
+  }).sort((a, b) => b.monthlyProjection - a.monthlyProjection);
+}
+const findAnt = (key) => antGroups().find((g) => g.key === key)
+  || (() => { const i = state.ant?.items?.find((x) => x.key === key); return i ? { ...i, perWeek: i.perWeek, items: [i] } : null; })();
 const activeSubs = () => state.subs.filter((s) => !state.dismissed.has(s.id));
 const saveDecisions = () => LS.set(K.decisions, state.decisions);
 
@@ -461,10 +484,10 @@ function resolveAction(action) {
   if (!a) return null;
   const rest = a.replace(/^(reto|podar|cancelar)[-:]/, '');
   if (/^reto[-:]/.test(a)) {
-    const item = findAnt(rest)
-      || state.ant?.items?.find((i) => slug(i.category) === rest || slug(i.name) === rest || slug(i.category).startsWith(rest));
-    if (item) return { type: 'reto', key: item.key };
+    const g = antGroups().find((x) => x.key === rest || slug(x.category) === rest) || findAnt(rest);
+    if (g) return { type: 'reto', key: g.key };
   }
+  if (/^(podar|cancelar)[-:]suscripciones$/.test(a) && state.subs.length) return { type: 'lista' };
   if (/^(podar|cancelar)[-:]/.test(a) || findSub(a)) {
     const sub = findSub(rest) || findSub(a) || state.subs.find((s) => slug(s.name) === rest || s.merchantKey === rest);
     if (sub) return { type: 'podar', id: sub.id };
@@ -479,11 +502,12 @@ function renderInsights() {
     const { label, fig, inline } = figureOf(ins);
     const act = resolveAction(ins.action);
     const head = fig && !inline
-      ? `<p class="ins-label">${esc(label)}</p><p class="ins-fig">${esc(fig)}</p>`
+      ? `<p class="ins-label">${esc(label)}</p><p class="ins-fig">${esc(fig).replace(/\s+((?:al|por|cada) (?:mes|año|semana))$/, ' <small>$1</small>')}</p>`
       : `<p class="ins-title">${fig ? esc(label).replace(esc(fig), `<span class="ins-fig-inline">${esc(fig)}</span>`) : esc(label)}</p>`;
     let btn = '';
     if (act?.type === 'reto') btn = `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="reto" data-key="${esc(act.key)}">${ICON.target} Hacer un reto</button>`;
     else if (act?.type === 'podar') btn = `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="podar" data-id="${esc(act.id)}">${ICON.cut} Podar</button>`;
+    else if (act?.type === 'lista') btn = `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="lista">${ICON.cut} Podar</button>`;
     else btn = `<button type="button" class="btn btn-ghost btn-block" data-act="detalle">Ver el detalle</button>`;
     return `
       <article class="ins ins-${level}" style="animation-delay:${i * 60}ms">
@@ -500,7 +524,7 @@ function fallbackInsights() {
   const out = [];
   const sum = E.summarize(activeSubs(), {});
   if (state.subs.length) out.push({ level: 'dato', title: `Suscripciones: ${moneyMap(sum.monthlyByCurrency, 0)} al mes`, text: `Encontré ${state.subs.length} ${plural(state.subs.length, 'cobro que se repite', 'cobros que se repiten')} solo.` });
-  const top = state.ant?.items?.[0];
+  const top = antGroups()[0];
   if (top) out.push({ level: 'ojo', title: `${top.name}: ${money(top.monthlyProjection, top.currency, 0)} al mes`, text: `Fueron ${top.count} compras pequeñas.`, action: `reto-${top.key}` });
   if (!out.length) out.push({ level: 'bien', title: 'No vi nada raro', text: 'No encontré cobros que se repitan ni muchas compras pequeñas. Si pegas 2 o 3 meses, reviso mejor.' });
   return out;
@@ -511,10 +535,12 @@ $('#insights').addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.act === 'reto') go('reto', b.dataset.key);
   else if (b.dataset.act === 'podar') openPodar(b.dataset.id);
-  else if (b.dataset.act === 'detalle') {
+  else if (b.dataset.act === 'detalle' || b.dataset.act === 'lista') {
     const d = $('#detail');
     d.open = true;
-    d.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+    const target = b.dataset.act === 'lista' ? $('#subs-title') : d;
+    target.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+    if (b.dataset.act === 'lista') toast('Toca “Podar” en las que ya no usas.');
   }
 });
 
@@ -597,14 +623,15 @@ $('#btn-ics').addEventListener('click', async () => {
 
 /* ---------- Detalle: gastos hormiga ---------- */
 function renderAnts() {
-  const items = state.ant?.items || [];
-  $('#ants').innerHTML = items.length ? items.map((it) => `
+  const groups = antGroups();
+  $('#ants').innerHTML = groups.length ? groups.map((it) => `
     <li class="ant">
       <span class="ant-icon">${catIcon(it.category)}</span>
       <div class="ant-info">
-        <h3>${esc(it.name)}${it.name !== it.category ? ` <span class="muted small">· ${esc(it.category)}</span>` : ''}</h3>
+        <h3>${esc(it.category)}</h3>
         <p class="muted small">${it.count} ${plural(it.count, 'compra', 'compras')} · unos ${esc(money(it.avgTicket, it.currency, 0))} cada una</p>
       </div>
+      ${it.items.length ? `<p class="ant-where small muted">${esc(it.items.map((x) => `${x.name} (${x.count})`).join(', '))}</p>` : ''}
       <div class="ant-amt"><strong>${esc(money(it.monthlyProjection, it.currency, 0))}</strong><small>al mes</small></div>
       <button type="button" class="btn btn-ghost btn-sm" data-key="${esc(it.key)}">Hacer un reto</button>
     </li>`).join('') : '<li class="empty">No encontré compras pequeñas repetidas. ¡Bien!</li>';
@@ -748,7 +775,7 @@ function renderReto(key) {
       key: item.key, name: item.name, category: item.category, currency: item.currency,
       goal: g, perWeek: pw, avgTicket: item.avgTicket, weeks: 4,
       savingWeek: weekly(g), start: new Date().toISOString(), notifiedWeek: 0,
-      item: { key: item.key, name: item.name, category: item.category, currency: item.currency, avgTicket: item.avgTicket, perWeek: pw },
+      item: { key: item.key, name: item.name, category: item.category, currency: item.currency, count: item.count, total: item.total, avgTicket: item.avgTicket, perWeek: pw, monthlyProjection: item.monthlyProjection, annualProjection: item.annualProjection },
     };
     LS.set(K.reto, r);
     toast('¡Tu reto empezó!');
@@ -853,7 +880,7 @@ const split = {
   receipt: null, items: [], count: 2, names: [], mode: 'igual', assign: {}, tip: false, result: null, nextId: 1,
 };
 function resetSplit() {
-  Object.assign(split, { receipt: null, items: [], count: 2, names: [], mode: 'igual', assign: {}, tip: false, result: null });
+  Object.assign(split, { receipt: null, items: [], count: 2, names: [], mode: 'igual', assign: {}, tip: false, result: null, extra: 0 });
   resetUploader('ticket');
   $('#tip').checked = false;
   $$('input[name="mode"]').forEach((r) => { r.checked = r.value === 'igual'; });
@@ -864,7 +891,7 @@ const itemsSum = () => Math.round(split.items.reduce((a, it) => a + (Number(it.p
 function readReceipt(text) {
   let r;
   try { r = S.parseReceiptText(text); } catch (err) { console.warn(err); r = null; }
-  const items = (r?.items || []).filter((it) => it && (Number(it.price) || 0) > 0);
+  const items = (r?.items || []).filter((it) => it && (Number(it.price) || 0) !== 0);
   if (!items.length) {
     setStatus('ticket', 'No encontré cosas con precio. Escribe una por línea, por ejemplo: Pizza 120', 'error');
     uploaders.ticket.text.focus();
@@ -877,6 +904,9 @@ function readReceipt(text) {
     price: Math.round((Number(it.price) || 0) * 100) / 100,
   }));
   split.original = JSON.stringify(split.items);
+  // Cargos que el ticket suma aparte (impuesto no incluido, servicio): se respetan aunque edites la lista.
+  const parsedSum = items.reduce((a, it) => a + (Number(it.price) || 0), 0);
+  split.extra = r.total > parsedSum + 0.004 ? Math.round((r.total - parsedSum) * 100) / 100 : 0;
   split.assign = {};
   setStatus('ticket', '');
   renderItems();
@@ -907,10 +937,8 @@ function renderItems() {
 }
 function updateItemsTotal() {
   const sum = itemsSum();
-  const r = split.receipt;
-  const extra = r && r.total > 0 && Math.abs(r.total - sum) > 0.5 && split.original === JSON.stringify(split.items)
-    ? ` <span class="muted small">(el ticket dice ${esc(money(r.total, cur()))})</span>` : '';
-  $('#items-total').innerHTML = `Total: <strong>${esc(money(sum, cur()))}</strong>${extra} · ${split.items.length} ${plural(split.items.length, 'cosa', 'cosas')}`;
+  const extra = split.extra || 0;
+  $('#items-total').innerHTML = `Total: <strong>${esc(money(sum + extra, cur()))}</strong> · ${split.items.length} ${plural(split.items.length, 'cosa', 'cosas')}${extra ? ` <span class="muted small">(incluye ${esc(money(extra, cur()))} de impuesto o cargos del ticket)</span>` : ''}`;
   $('#btn-step3').disabled = !split.items.some((it) => it.price > 0);
 }
 $('#items').addEventListener('input', (e) => {
@@ -920,7 +948,7 @@ $('#items').addEventListener('input', (e) => {
   if (e.target.dataset.f === 'name') it.name = e.target.value;
   if (e.target.dataset.f === 'price') {
     const v = parseFloat(String(e.target.value).replace(/[^\d.,-]/g, '').replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, ''));
-    it.price = Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0;
+    it.price = Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
   }
   updateItemsTotal();
 });
@@ -941,7 +969,7 @@ $('#btn-add-item').addEventListener('click', () => {
   $('#items .item:last-child .item-name').focus();
 });
 $('#btn-step3').addEventListener('click', () => {
-  split.items = split.items.filter((it) => it.price > 0).map((it) => ({ ...it, name: it.name.trim() || 'Sin nombre' }));
+  split.items = split.items.filter((it) => it.price !== 0).map((it) => ({ ...it, name: it.name.trim() || 'Sin nombre' }));
   go('dividir', '3');
 });
 
@@ -1026,14 +1054,8 @@ function receiptForSplit() {
   const r = split.receipt || { merchant: '', date: '', currency: 'GTQ', tax: 0, tip: 0 };
   const items = split.items.map((it) => ({ id: it.id, name: it.name, qty: 1, unitPrice: it.price, price: it.price }));
   const sum = itemsSum();
-  const unchanged = split.original === JSON.stringify(split.items);
-  // Si el ticket trae impuesto o cargos aparte (total > suma de cosas), se respeta mientras no se edite la lista.
-  const extra = r.total > sum ? Math.round((r.total - sum) * 100) / 100 : 0;
-  return {
-    ...r, items,
-    subtotal: unchanged && r.subtotal ? r.subtotal : sum,
-    total: unchanged && r.total ? Math.max(r.total, sum) : Math.round((sum + extra) * 100) / 100,
-  };
+  const extra = split.extra || 0;
+  return { ...r, items, subtotal: sum, total: Math.round((sum + extra) * 100) / 100 };
 }
 
 function renderSplitResult() {
