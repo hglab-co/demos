@@ -82,7 +82,11 @@ async function leerImagen(req: Request, env: Env): Promise<Response> {
       headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 2000,
+        max_tokens: 4000,
+        // Transcribir no necesita razonar: Haiku 5.5 trae el pensamiento activo por defecto y aquí solo suma costo y demora.
+        // `disabled` se acepta en Haiku 5.5 con esfuerzo `high` o menor.
+        thinking: { type: 'disabled' },
+        output_config: { effort: 'low' },
         messages: [{
           role: 'user',
           content: [
@@ -96,7 +100,8 @@ async function leerImagen(req: Request, env: Env): Promise<Response> {
     return fallback('No pude leer la foto ahora.', 502)
   }
   if (!res.ok) return fallback('No pude leer la foto ahora.', 502)
-  const data = (await res.json()) as { content?: { type: string; text?: string }[] }
+  const data = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] }
+  if (data.stop_reason === 'refusal') return fallback('No pude leer esa imagen.')
   const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text || '').join('\n').trim()
   if (!text || /^NO_ES_(TICKET|ESTADO)/.test(text)) {
     return fallback(kind === 'ticket' ? 'No parece una factura o ticket.' : 'No parece un estado de cuenta.')
