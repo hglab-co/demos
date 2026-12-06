@@ -80,7 +80,7 @@ const CAT_COLOR = {
   Juegos: '#b83a8f',
   Otro: '#6b7f6e',
 };
-const catColor = (c) => CAT_COLOR[c] || CAT_COLOR.Otro;
+const catColor = (c) => (Object.hasOwn(CAT_COLOR, c) ? CAT_COLOR[c] : CAT_COLOR.Otro);
 
 const ALERT_LABEL = { aumento: 'Aumento', duplicado: 'Posible duplicado', prueba: 'Era prueba gratis', 'anual-proximo': 'Anual próximo' };
 const CONF_LABEL = { alta: 'Confianza alta', media: 'Confianza media', baja: 'Confianza baja' };

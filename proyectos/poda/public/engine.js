@@ -83,7 +83,9 @@ function parseDate(input) {
   const s = stripAccents(input).trim().toLowerCase();
   if (!s) return null;
   let m;
-  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[t\s].*)?$/))) {
+  // Tras una fecha ISO solo se admite una hora ("2026-01-05 10:23"); así una celda
+  // "2026/09/02   NETFLIX ..." de un texto pegado no se confunde con una fecha sola.
+  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[t\s]\d{1,2}:\d{2}.*)?$/))) {
     const [y, mo, d] = [+m[1], +m[2], +m[3]];
     return validYMD(y, mo, d) ? `${y}-${pad(mo)}-${pad(d)}` : null;
   }
@@ -151,6 +153,7 @@ function parseMoney(raw) {
   let neg = false;
   let credit = false;
   let currency = null;
+  let dollar = false; // "$" suelto: en México, Colombia, Chile... son pesos
   if (/^\(.*\)$/.test(s)) {
     neg = true;
     s = s.slice(1, -1);
@@ -159,7 +162,10 @@ function parseMoney(raw) {
   if (code) currency = code[1].toUpperCase() === 'US$' ? 'USD' : normalizeCurrency(code[1]);
   else if (/€/.test(s)) currency = 'EUR';
   else if (/(^|[^A-Za-z0-9])Q\s*(?=[\d.,])/i.test(s)) currency = 'GTQ';
-  else if (/\$/.test(s)) currency = 'USD';
+  else if (/\$/.test(s)) {
+    currency = 'USD';
+    dollar = true;
+  }
   const suffix = s.match(/(?:^|\s)(CR|CRED|DB|DR|DEB)\.?\s*-?$/i);
   if (suffix) credit = /^CR/i.test(suffix[1]);
   let t = s.replace(/US\$|[A-Za-z€$]/g, ' ').replace(/\s+/g, '');
@@ -170,11 +176,11 @@ function parseMoney(raw) {
   const value = parseNumberString(t);
   if (!Number.isFinite(value)) return null;
   const decimals = /[.,]\d{1,2}$/.test(t) && !/[.,]\d{3}$/.test(t);
-  return { value: neg ? -value : value, currency, credit, decimals: decimals || !!currency };
+  return { value: neg ? -value : value, currency, dollar, credit, decimals: decimals || !!currency };
 }
 
 const CREDIT_RE =
-  /\b(ABONO|DEPOSITO|NOMINA|SALARIO|SUELDO|PAGO RECIBIDO|TRANSFERENCIA RECIBIDA|INTERESES GANADOS|REEMBOLSO|DEVOLUCION|REVERSO|REVERSA)\b/;
+  /\b(ABONO|DEPOSITO|NOMINA|SALARIO|SUELDO|PAGO RECIBIDO|TRANSFERENCIA RECIBIDA|INTERESES GANADOS|REEMBOLSO|DEVOLUCION|REVERSO|REVERSA|RECIBID[OA]|ACREDITAD[OA]|ACREDITACION)\b/;
 
 function splitFields(line, d) {
   const out = [];
@@ -246,10 +252,12 @@ const CURRENCY_ONLY = new RegExp(`^(?:${CODES}|Q|\\$|€|DOLARES|QUETZALES)$`, '
 function rowFromFields(f, map) {
   let date = null;
   let desc = '';
-  let money = null; // { value, currency }
+  let money = null; // { value, currency, dollar }
   let currency = null;
   let kind = 'signed';
   let credit = false;
+  let balance = null;
+  let dollar = false;
 
   if (map && map.date !== undefined) {
     date = parseDate(f[map.date] ?? '');
@@ -260,7 +268,7 @@ function rowFromFields(f, map) {
       const dv = map.debit !== undefined ? parseMoney(f[map.debit] ?? '') : null;
       const cv = map.credit !== undefined ? parseMoney(f[map.credit] ?? '') : null;
       if (dv && dv.value !== 0) {
-        money = { value: Math.abs(dv.value), currency: dv.currency };
+        money = { value: Math.abs(dv.value), currency: dv.currency, dollar: dv.dollar };
         kind = 'charge';
       } else if (cv && cv.value !== 0) {
         return null; // abono
@@ -269,10 +277,11 @@ function rowFromFields(f, map) {
     if (!money && map.amount !== undefined) {
       const mv = parseMoney(f[map.amount] ?? '');
       if (mv) {
-        money = { value: mv.value, currency: mv.currency };
+        money = { value: mv.value, currency: mv.currency, dollar: mv.dollar };
         credit = mv.credit;
       }
     }
+    if (map.balance !== undefined) balance = parseMoney(f[map.balance] ?? '');
     if (map.type !== undefined) {
       const t = fold(f[map.type] ?? '');
       if (/^(C|CR|CRED|CREDITO|ABONO|DEPOSITO)$/.test(t)) credit = true;
@@ -292,6 +301,7 @@ function rowFromFields(f, map) {
       if (i === di || !x) return;
       if (CURRENCY_ONLY.test(x.trim())) {
         currency = normalizeCurrency(x.trim().replace(/^\$$/, 'USD'));
+        if (x.trim() === '$') dollar = true;
         return;
       }
       const mv = /^[^A-Za-z]*(?:(?:US\$|[A-Za-z]{1,3})\s*)?[-(]?\s*[\d.,]+\)?\s*(?:[A-Za-z]{2,3})?\s*-?$/.test(x) ? parseMoney(x) : null;
@@ -301,12 +311,23 @@ function rowFromFields(f, map) {
     desc = textParts.join(' ');
     const chosen = moneyCands.find((m) => m.decimals) || moneyCands[moneyCands.length - 1];
     if (chosen) {
-      money = { value: chosen.value, currency: chosen.currency };
+      money = { value: chosen.value, currency: chosen.currency, dollar: chosen.dollar };
       credit = chosen.credit;
+      // Lo que sigue al monto (columna Saldo) sirve para distinguir cargos de abonos.
+      balance = moneyCands[moneyCands.indexOf(chosen) + 1] || null;
     }
   }
   if (!money) return null;
-  return { date, description: desc, value: money.value, currency: currency || money.currency, credit, kind };
+  return {
+    date,
+    description: desc,
+    value: money.value,
+    currency: currency || money.currency,
+    dollar: dollar || (!currency && !!money.dollar),
+    balance: balance ? balance.value : null,
+    credit,
+    kind,
+  };
 }
 
 const TRAIL_MONEY = new RegExp(
@@ -342,14 +363,165 @@ function rowFromText(line) {
   if (!tokens.length) return null;
   const chosen = tokens.find((x) => x.q) || tokens[tokens.length - 1];
   const p = chosen.parsed;
-  return {
+  // Un segundo monto a la derecha es el saldo corrido de la cuenta.
+  const after = tokens[tokens.indexOf(chosen) + 1];
+  const row = {
     date,
     description: rest,
     value: p.value,
     currency: p.currency,
+    dollar: p.dollar,
+    balance: after ? after.parsed.value : null,
     credit: p.credit,
     kind: 'signed',
   };
+  // Montos sin decimales (COP, CLP...): "monto saldo" o "referencia monto saldo" son
+  // ambiguos fila por fila. Se guarda la lectura alternativa y parseStatement decide
+  // para todo el estado según si el saldo cuadra.
+  if (!tokens.some((x) => x.q) && tokens.length >= 2) {
+    const a = tokens[tokens.length - 2].parsed;
+    const b = tokens[tokens.length - 1].parsed;
+    row.alt = { value: a.value, balance: b.value, currency: a.currency || b.currency, dollar: a.dollar, credit: a.credit };
+  }
+  return row;
+}
+
+/* ---------- Pistas de moneda del encabezado ---------- */
+
+// Países donde "$" suelto son pesos y no dólares.
+const DOLLAR_PESOS = new Set(['MXN', 'COP', 'CLP', 'ARS', 'DOP', 'UYU', 'CUP']);
+
+const HEADER_CURRENCY = [
+  [/\b(MXN|PESOS MEXICANOS|BANORTE|BANAMEX|BBVA MEXICO)\b/g, 'MXN'],
+  [/\b(COP|PESOS COLOMBIANOS|BANCOLOMBIA|DAVIVIENDA)\b/g, 'COP'],
+  [/\b(CLP|PESOS CHILENOS)\b/g, 'CLP'],
+  [/\b(ARS|PESOS ARGENTINOS)\b/g, 'ARS'],
+  [/\b(PEN|SOLES)\b/g, 'PEN'],
+  [/\b(EUR|EUROS?)\b/g, 'EUR'],
+  [/\b(GTQ|QTZ|QUETZALES)\b/g, 'GTQ'],
+  [/\b(USD|DOLARES|DOLLARS?)\b/g, 'USD'],
+];
+
+/**
+ * Moneda que anuncia el encabezado del estado ("Moneda: MXN", "Importe (EUR)",
+ * "valores en pesos colombianos"). Solo mira las líneas ANTES del primer movimiento
+ * y solo si anuncia una única moneda; si no, devuelve null.
+ */
+function headerCurrency(linesBeforeFirstRow) {
+  const text = fold(linesBeforeFirstRow.join(' ')) + (/€/.test(linesBeforeFirstRow.join(' ')) ? ' EUR' : '');
+  const found = new Set();
+  for (const [re, cur] of HEADER_CURRENCY) {
+    re.lastIndex = 0;
+    if (re.test(text)) found.add(cur);
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
+
+const startsWithDate = (line, maxIndex) => {
+  const m = DATE_FIND.exec(line);
+  return !!m && m.index <= maxIndex && !!parseDate(m[0]);
+};
+
+const PAGE_NOISE = /^(?:pagina|page|saldo|total|subtotal|fecha|trans\b|posteo|continua|periodo|resumen)/i;
+
+/**
+ * Texto pegado desde un PDF: la descripción puede partirse en varias líneas y el
+ * monto caer en la última (o solo en su línea). Une las líneas sueltas a la fila
+ * de fecha que quedó incompleta.
+ */
+function rowsFromTextLines(lines) {
+  const rows = [];
+  let pending = null;
+  let pendingLines = 0;
+  const flush = () => {
+    pending = null;
+    pendingLines = 0;
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (pending && !startsWithDate(line, 12)) {
+      if (PAGE_NOISE.test(stripAccents(line)) || pendingLines >= 4) {
+        flush();
+        continue;
+      }
+      pending += ` ${line}`;
+      pendingLines++;
+      const row = rowFromText(pending);
+      if (row) {
+        rows.push(row);
+        flush();
+      }
+      continue;
+    }
+    flush();
+    const row = rowFromText(line);
+    if (row) {
+      rows.push(row);
+    } else if (startsWithDate(line, 2)) {
+      const m = DATE_FIND.exec(line);
+      let rest = line.slice(m.index + m[0].length).trim();
+      const m2 = DATE_FIND.exec(rest);
+      if (m2 && m2.index === 0) rest = rest.slice(m2[0].length).trim();
+      if (/[A-Za-z]{3}/.test(rest)) {
+        pending = line;
+        pendingLines = 0;
+      }
+    }
+  }
+  return rows;
+}
+
+const directionOf = (rows) => {
+  const first = rows.find((r) => r.balance != null || r.alt);
+  const last = [...rows].reverse().find((r) => r.balance != null || r.alt);
+  return !first || first.date <= last.date;
+};
+
+/** Si "monto + saldo" cuadra fila contra fila en casi todo el estado, esa es la lectura correcta. */
+function adoptBalanceColumn(rows) {
+  const withAlt = rows.filter((r) => r.alt);
+  if (withAlt.length < 3) return;
+  const ascending = directionOf(rows);
+  let pairs = 0;
+  let ok = 0;
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const a = rows[i];
+    const b = rows[i + 1];
+    if (!a.alt || !b.alt) continue;
+    pairs++;
+    const target = ascending ? b : a;
+    const diff = ascending ? b.alt.balance - a.alt.balance : a.alt.balance - b.alt.balance;
+    if (Math.abs(Math.abs(diff) - Math.abs(target.alt.value)) <= 0.011) ok++;
+  }
+  if (ok >= 2 && ok >= pairs * 0.5) {
+    for (const r of withAlt) {
+      r.value = r.alt.value;
+      r.balance = r.alt.balance;
+      r.credit = r.alt.credit;
+      r.currency = r.alt.currency || r.currency;
+      r.dollar = r.alt.dollar;
+    }
+  }
+  for (const r of withAlt) delete r.alt;
+}
+
+/**
+ * El saldo corrido confirma qué es cargo y qué es abono: si el saldo baja por el
+ * monto de la fila, es un cargo; si sube, es un abono (aunque la descripción no lo diga).
+ */
+function applyBalanceDeltas(rows) {
+  if (rows.filter((r) => r.balance != null).length < 2) return;
+  const ascending = directionOf(rows);
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const a = rows[i];
+    const b = rows[i + 1];
+    if (a.balance == null || b.balance == null) continue;
+    const target = ascending ? b : a;
+    const diff = ascending ? b.balance - a.balance : a.balance - b.balance;
+    if (Math.abs(Math.abs(diff) - Math.abs(target.value)) > 0.011) continue;
+    if (diff > 0) target.credit = true;
+    else target.debit = true;
+  }
 }
 
 /**
@@ -357,29 +529,44 @@ function rowFromText(line) {
  * Acepta CSV (, ; o tab) o texto pegado. Ignora encabezados, abonos y créditos.
  */
 export function parseStatement(text) {
+  // Las líneas reales de un estado miden unos cientos de caracteres. Se descartan las
+  // descomunales (y se compactan los espacios repetidos) para que ninguna expresión
+  // regular se vuelva lenta con texto hostil o corrupto.
   const lines = String(text ?? '')
     .replace(/\r\n?/g, '\n')
-    .replace(/\u00a0/g, ' ')
+    .replace(/[\u00a0\u2000-\u200b\ufeff]/g, ' ')
     .split('\n')
-    .filter((l) => l.trim());
-  const delim = detectDelimiter(lines);
+    .map((l) => (l.length > 4000 ? '' : l.replace(/[ \t]{40,}/g, '  ')))
+    .filter((l) => l.trim() && l.length <= 2000);
+  let delim = detectDelimiter(lines);
+  // El separador "|" (columnas pegadas del portal) se normaliza a tabulador.
+  if (!delim && lines.filter((l) => l.includes('|') && splitFields(l, '|').length >= 3 && splitFields(l, '|').some((x) => parseDate(x))).length >= 2) {
+    delim = '|';
+  }
   let map = null;
-  const rows = [];
-  for (const line of lines) {
-    let row = null;
-    if (delim) {
-      const f = splitFields(line, delim);
+  let rows = [];
+  let firstRowAt = -1;
+  if (delim) {
+    for (let i = 0; i < lines.length; i++) {
+      const f = splitFields(lines[i], delim);
       if (!f.some((x) => parseDate(x))) {
         const h = headerMap(f);
         if (h) map = h;
         continue;
       }
-      row = rowFromFields(f, map);
-    } else {
-      row = rowFromText(line);
+      const row = rowFromFields(f, map);
+      if (row) {
+        if (firstRowAt < 0) firstRowAt = i;
+        rows.push(row);
+      }
     }
-    if (row) rows.push(row);
+  } else {
+    firstRowAt = lines.findIndex((l) => startsWithDate(l, 12));
+    rows = rowsFromTextLines(lines);
   }
+  const hint = headerCurrency(firstRowAt > 0 ? lines.slice(0, firstRowAt) : []);
+  adoptBalanceColumn(rows);
+  applyBalanceDeltas(rows);
 
   // Columna única con signo: la señal mayoritaria son los cargos.
   const signed = rows.filter((r) => r.kind === 'signed' && !r.credit);
@@ -392,7 +579,7 @@ export function parseStatement(text) {
     if (r.credit) continue;
     const description = r.description.replace(/\s+/g, ' ').trim();
     if (!description) continue;
-    if (CREDIT_RE.test(fold(description))) continue;
+    if (!r.debit && CREDIT_RE.test(fold(description))) continue;
     let amount;
     if (r.kind === 'charge') amount = Math.abs(r.value);
     else if (chargesNegative) {
@@ -404,7 +591,13 @@ export function parseStatement(text) {
     }
     amount = round2(amount);
     if (!(amount > 0)) continue;
-    out.push({ date: r.date, description, amount, currency: r.currency || 'GTQ' });
+    // "$" suelto en un estado en pesos son pesos; sin símbolo, la moneda del encabezado.
+    let currency = r.currency;
+    if (hint) {
+      if (!currency) currency = hint;
+      else if (r.dollar && DOLLAR_PESOS.has(hint)) currency = hint;
+    }
+    out.push({ date: r.date, description, amount, currency: currency || 'GTQ' });
   }
   return out
     .map((t, i) => [t, i])
@@ -670,6 +863,15 @@ const ACTIVE_DAYS = { semanal: 7, mensual: 31, trimestral: 92, anual: 366 };
 const SMALL_LIMIT = { USD: 1, EUR: 1, PAB: 1, GTQ: 8, MXN: 20, COP: 4000 };
 const isSmall = (tx) => tx.amount <= (SMALL_LIMIT[tx.currency] ?? 1);
 
+// Movimientos que se repiten pero no son suscripciones: cajeros, transferencias, pagos de tarjeta y
+// comercios de compra diaria (gasolineras, restaurantes...). Solo aplica si el comercio no está en el diccionario.
+const NOT_A_SUBSCRIPTION = new RegExp(
+  '^(?:RETIRO|RETIRADA|DISPOSICION|CAJERO|ATM|TRANSFERENCIA|TRANSF|TRF|SPEI|ACH|BIZUM|PAGO (?:DE |A )?(?:TARJETA|TC)|PAGO TARJETA|' +
+    'ABONO|DEPOSITO|INTERESES?|IMPUESTO|COMISION)\\b|' +
+    '\\b(?:CAJERO|ATM|GASOLINERA|SERVICENTRO|RESTAURANTE|SUPERMERCADO|HIPERMERCADO|FARMACIA|PEAJE|' +
+    'PANADERIA|CARNICERIA|FERRETERIA|LIBRERIA|CAFETERIA)\\b',
+);
+
 const similar = (prev, next, tol) => prev > 0 && Math.abs(next - prev) / prev <= tol;
 
 function nextDateFor(lastDate, frequency) {
@@ -756,6 +958,8 @@ export function detectRecurring(transactions) {
   const groups = new Map();
   for (const t of txs) {
     const merchant = matchMerchant(t.description);
+    // Retiros de cajero, transferencias, pagos de tarjeta, etc. no son suscripciones.
+    if (!merchant && NOT_A_SUBSCRIPTION.test(fold(t.description))) continue;
     const clean = merchant ? null : normalizeMerchant(t.description);
     const key = merchant ? merchant.key : `x-${slug(clean)}`;
     const gk = `${key}|${t.currency}`;
@@ -772,20 +976,42 @@ export function detectRecurring(transactions) {
   };
 
   for (const g of groups.values()) {
-    const sorted = g.txs.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // Ninguna suscripción real acumula cientos de cobros en un estado: se acota para no colgar la página.
+    const sorted = g.txs
+      .slice()
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+      .slice(-400);
     const { lanes, singles } = extractLanes(sorted);
     lanes.sort((a, b) => (a.txs[0].date < b.txs[0].date ? -1 : 1));
     const made = [];
+
+    // Comercio fuera del diccionario con varias series que se cruzan en el tiempo y
+    // montos parecidos: es un lugar donde compras seguido (gasolinera, parqueo), no
+    // dos cuentas de un servicio.
+    const habitual =
+      !g.merchant &&
+      lanes.some((a, i) =>
+        lanes.some((b, j) => {
+          if (j <= i) return false;
+          const overlap = a.txs[0].date <= b.txs[b.txs.length - 1].date && b.txs[0].date <= a.txs[a.txs.length - 1].date;
+          const mean = (l) => l.txs.reduce((x, t) => x + t.amount, 0) / l.txs.length;
+          return overlap && similar(mean(a), mean(b), 0.25);
+        }),
+      );
 
     for (const { freq, txs: lane } of lanes) {
       const trial = lane.length >= 2 && isSmall(lane[0]) && !isSmall(lane[1]) && lane[1].amount >= lane[0].amount * 2;
       const full = trial ? lane.slice(1) : lane;
       if (!g.merchant) {
         // Comercios fuera del diccionario: exigir más evidencia.
-        const amounts = full.map((t) => t.amount);
-        const tight = Math.max(...amounts) <= Math.min(...amounts) * 1.1;
+        if (habitual) continue;
+        // Muchos más cargos que los de la serie: compras sueltas, no una cuota.
+        if (g.txs.length > lane.length * 2) continue;
+        // Cuota fija: salvo el último cobro (puede ser un aumento), los montos casi no varían.
+        const base = full.length >= 3 ? full.slice(0, -1) : full;
+        const amounts = base.map((t) => t.amount);
+        if (Math.max(...amounts) > Math.min(...amounts) * 1.1) continue;
         if (freq === 'semanal' && lane.length < 4) continue;
-        if (lane.length < 3 && !tight) continue;
       }
       const last = lane[lane.length - 1];
       let confidence;
