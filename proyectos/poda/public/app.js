@@ -547,20 +547,30 @@ el.textarea.addEventListener('drop', (e) => {
 });
 
 /* ---------- Acciones ---------- */
-function download(filename, blob) {
+// Dentro del visor de artifacts de Claude las descargas pasan por la capacidad "downloads";
+// en la web normal (demos.hglab.co/poda) se usa un enlace de descarga clásico.
+let dlApi = null;
+try { window.claude?.use?.('downloads').then((d) => { dlApi = d; }, () => {}); } catch {}
+
+async function download(filename, blob) {
+  if (dlApi) {
+    try { await dlApi.save({ filename, data: blob }); return true; }
+    catch (e) { if (e && e.code === 'declined') return false; toast('Tu visor no permite descargar archivos aquí. Abre Poda en el navegador.'); return false; }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return true;
 }
 
-el.btnIcs.addEventListener('click', () => {
+el.btnIcs.addEventListener('click', async () => {
   const subs = activeSubs(); // incluye las podadas: sirve para cancelar antes de que renueven
   if (!subs.length) return;
   try {
     const ics = buildIcs(subs);
-    download('poda-recordatorios.ics', new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    if (!(await download('poda-recordatorios.ics', new Blob([ics], { type: 'text/calendar;charset=utf-8' })))) return;
     toast(`Listo: ${subs.length} recordatorio${subs.length === 1 ? '' : 's'}, con aviso 3 días antes de cada cobro.`);
   } catch (e) {
     console.error(e);
@@ -697,7 +707,14 @@ el.btnShare.addEventListener('click', () => {
 });
 $('#share-close').addEventListener('click', () => shareModal.close());
 $('#share-x').addEventListener('click', () => shareModal.close());
-shareDl.addEventListener('click', () => toast('Imagen descargada. Solo incluye totales, sin datos de tu cuenta.'));
+shareDl.addEventListener('click', async (ev) => {
+  if (dlApi) {
+    ev.preventDefault();
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    if (!blob || !(await download('poda-resultado.png', blob))) return;
+  }
+  toast('Imagen descargada. Solo incluye totales, sin datos de tu cuenta.');
+});
 
 /* ---------- Lista de espera ---------- */
 const wl = $('#waitlist');
