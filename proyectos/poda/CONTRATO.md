@@ -28,7 +28,7 @@ SAMPLE_STATEMENT                             // string: 3 meses ficticios (sep-n
                                              // 9 recurrentes incl. duplicado de streaming, aumento de precio, prueba gratis convertida, anualidad
 ```
 
-UI: `public/index.html`, `public/app.js` (importa `./engine.js`), `public/styles.css`. Rutas relativas, `<base href="/">`.
+UI: `public/index.html`, `public/app.js` (importa `./engine.js`), `public/styles.css`. Rutas relativas y sin `<base>` (el router lo agrega en /poda/; en el visor de artifacts rompería las rutas).
 Todo corre en el navegador; nada se sube. Español con tuteo en la interfaz.
 
 ---
