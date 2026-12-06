@@ -229,7 +229,7 @@ textarea#statement:focus { outline: none; border-color: var(--leaf); box-shadow:
 .steps li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); display: grid; place-items: center; font-size: .8rem; font-weight: 750; }
 .official { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; overflow-wrap: anywhere; }
 .letter-fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
-.letter textarea { min-height: 220px; font-family: inherit; line-height: 1.5; resize: vertical; }
+.letter textarea { min-height: 320px; font-family: inherit; line-height: 1.5; resize: vertical; }
 .letter-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 
 .dismissed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }

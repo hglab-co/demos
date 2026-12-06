@@ -654,7 +654,7 @@ function drawShareCard() {
     }
     ctx.fillStyle = '#1f2a22';
     ctx.font = '700 64px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    y += 70;
+    y += 92;
     ctx.fillText('al año con Poda', 90, y);
   } else {
     ctx.fillStyle = '#1f2a22';
