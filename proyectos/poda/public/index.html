@@ -4,20 +4,23 @@
   <meta charset="utf-8">
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Poda · Poda los cobros que ya no usas</title>
-  <meta name="description" content="Pega tu estado de cuenta y descubre tus suscripciones y cobros recurrentes. Todo corre en tu navegador: nada se sube y no te pedimos la clave de tu banco.">
+  <title>Poda · Cuida tu dinero, fácil y gratis</title>
+  <meta name="description" content="Sube tu estado de cuenta o una foto y Poda te dice en palabras simples en qué se te va el dinero. También divide la cuenta entre amigos. Gratis.">
   <meta name="theme-color" content="#f7f3ea" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#141a16" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#121814" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Poda · Poda los cobros que ya no usas">
-  <meta property="og:description" content="Descubre en segundos cuánto pagas en suscripciones. Tu estado de cuenta nunca sale de tu navegador.">
+  <meta property="og:title" content="Poda · Cuida tu dinero, fácil y gratis">
+  <meta property="og:description" content="Sube tu estado de cuenta y Poda te dice en qué se te va el dinero. También divide la cuenta entre amigos.">
   <meta property="og:locale" content="es_LA">
   <meta property="og:site_name" content="Poda">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Poda · Poda los cobros que ya no usas">
-  <meta name="twitter:description" content="Descubre cuánto pagas en suscripciones, sin subir nada.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233f7a52'/%3E%3Cpath d='M20 44c0-14 10-24 26-26-1 16-11 26-26 26z' fill='%23d9ead9'/%3E%3Cpath d='M20 44l16-16' stroke='%233f7a52' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='17' cy='47' r='5' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Ccircle cx='27' cy='51' r='5' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Poda">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -25,192 +28,227 @@
 
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <a class="brand" href="./" aria-label="Poda, inicio">
+      <button type="button" class="back-btn" id="btn-back" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Volver
+      </button>
+      <a class="brand" href="./" id="brand" aria-label="Poda, ir al inicio">
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M10 22c0-7 5-12 13-13-.5 8-5.5 13-13 13z" fill="#d9ead9"/><path d="M10 22l8-8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         <span>Poda</span>
       </a>
-      <nav class="topnav" aria-label="Secciones">
-        <a href="#precios">Precios</a>
-        <a href="#preguntas">Preguntas</a>
-      </nav>
+      <button type="button" class="font-btn" id="btn-font" aria-pressed="false" title="Letra más grande">
+        <span aria-hidden="true">A<sup>+</sup></span><span class="sr-only">Letra más grande</span>
+      </button>
     </div>
   </header>
 
-  <main id="main">
-    <!-- 1. Hero + entrada -->
-    <section class="hero wrap" aria-labelledby="hero-title">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Gratis · sin registro · sin clave del banco</p>
-      <h1 id="hero-title">Poda los cobros<br class="br-desk"> que ya no usas</h1>
-      <p class="lead">Pega tu estado de cuenta y en segundos ves todas tus suscripciones, cuánto te cuestan al año y cómo cancelarlas.</p>
-      <p class="privacy">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <strong>Tu estado de cuenta nunca sale de tu navegador.</strong>
-      </p>
+  <main id="main" tabindex="-1">
 
-      <form class="input-card" id="input-form" novalidate>
-        <label class="input-label" for="statement">Pega aquí los movimientos de tu tarjeta o cuenta</label>
-        <textarea id="statement" name="statement" spellcheck="false" autocomplete="off"
-          placeholder="Ejemplo:&#10;05/11/2026  NETFLIX.COM            Q119.00&#10;12/11/2026  SPOTIFY P1234          Q49.00&#10;02/11/2026  OPENAI *CHATGPT        USD 20.00"></textarea>
-        <p class="hint" id="statement-hint">Copia desde tu banca en línea o el PDF del estado de cuenta. Mientras más meses pegues (ideal: 3), mejor detecta.</p>
-        <div class="input-actions">
-          <button type="button" class="btn btn-primary btn-lg" id="btn-sample">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-14 9V3z" fill="currentColor"/></svg>
-            Probar con datos de ejemplo
+    <!-- ===================== INICIO ===================== -->
+    <section class="screen" data-screen="inicio" aria-labelledby="t-inicio">
+      <div class="wrap narrow">
+        <h1 id="t-inicio" class="home-title">¿Qué quieres hacer?</h1>
+        <p class="home-sub">Poda te ayuda a cuidar tu dinero. Es gratis.</p>
+
+        <div class="big-choices">
+          <button type="button" class="choice choice-leaf" data-go="gastos">
+            <span class="choice-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48"><rect x="8" y="5" width="32" height="38" rx="5" fill="none" stroke="currentColor" stroke-width="3.2"/><path d="M15 15h18M15 22h18M15 29h10" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><circle cx="34" cy="34" r="8" fill="currentColor" opacity=".25"/><path d="M30.5 34l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="choice-text">
+              <strong>Revisar mis gastos</strong>
+              <span>Sube o pega tu estado de cuenta, o tómale una foto.</span>
+            </span>
           </button>
-          <button type="submit" class="btn btn-dark btn-lg" id="btn-analyze">Analizar</button>
-          <label class="btn btn-ghost btn-lg file-btn">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Subir CSV o TXT
-            <input type="file" id="file" accept=".csv,.txt,.tsv,text/csv,text/plain" class="sr-only">
-          </label>
+
+          <button type="button" class="choice choice-blue" data-go="dividir">
+            <span class="choice-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48"><path d="M12 5h24v38l-4-3-4 3-4-3-4 3-4-3-4 3z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M18 15h12M18 22h12" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M24 27v9" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="2 4"/></svg>
+            </span>
+            <span class="choice-text">
+              <strong>Dividir una cuenta</strong>
+              <span>Foto o texto de la factura, y cuánto le toca a cada uno.</span>
+            </span>
+          </button>
         </div>
-        <p class="form-msg" id="form-msg" role="status" aria-live="polite"></p>
-      </form>
 
-      <ul class="trust" aria-label="Por qué es seguro">
-        <li>Nada se sube a ningún servidor</li>
-        <li>No te pedimos usuario ni clave</li>
-        <li>Tú decides qué podar</li>
-      </ul>
-    </section>
+        <p class="center"><button type="button" class="link-btn" id="btn-example">Probar con un ejemplo</button></p>
 
-    <!-- 2-4. Resultados -->
-    <section class="results wrap" id="results" hidden aria-labelledby="results-title" tabindex="-1">
-      <div class="results-head">
-        <h2 id="results-title">Esto es lo que pagas en suscripciones</h2>
-        <p class="muted" id="results-sub"></p>
+        <div id="reto-home" hidden></div>
       </div>
 
-      <div class="stats" id="stats"></div>
-
-      <div class="list-head">
-        <h3>Tus suscripciones</h3>
-        <p class="muted small">Marca cada una: <strong>Conservar</strong>, <strong>Dudar</strong> o <strong>Podar</strong>. Se guarda en este navegador.</p>
-      </div>
-      <ol class="subs" id="subs"></ol>
-
-      <div class="dismissed" id="dismissed" hidden>
-        <p class="muted small" id="dismissed-text"></p>
-        <button type="button" class="link-btn" id="btn-restore">Restaurar descartadas</button>
-      </div>
-
-      <div class="actions-bar" aria-label="Acciones">
-        <button type="button" class="btn btn-ghost" id="btn-ics">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          Descargar recordatorios (.ics)
-        </button>
-        <button type="button" class="btn btn-primary" id="btn-share">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M12 3v12m0-12L8 7m4-4l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Compartir mi resultado
-        </button>
-        <button type="button" class="btn btn-ghost" id="btn-reset">Analizar otro</button>
+      <div class="wrap narrow below-fold">
+        <ul class="trust" aria-label="Por qué es seguro">
+          <li><strong>Gratis para siempre.</strong> Sin registro.</li>
+          <li><strong>No te pedimos la clave de tu banco.</strong></li>
+          <li><strong>Tus archivos se revisan en tu teléfono.</strong> Solo las fotos se leen en nuestro servidor y no se guardan.</li>
+        </ul>
+        <div class="install-box" id="install-box">
+          <p><strong>Ten Poda a la mano.</strong> Agrégala a tu pantalla de inicio, como una app.</p>
+          <button type="button" class="btn btn-ghost btn-block" id="btn-install">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v7m0 0l-3-3m3 3l3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Instalar en mi teléfono
+          </button>
+        </div>
       </div>
     </section>
 
-    <!-- 5. Precios -->
-    <section class="pricing wrap" id="precios" aria-labelledby="pricing-title">
-      <h2 id="pricing-title">Empieza gratis. Paga solo si quieres que te avisemos.</h2>
-      <p class="muted center">El análisis en tu navegador es y seguirá siendo gratis.</p>
-      <div class="plans">
-        <article class="plan">
-          <h3>Gratis</h3>
-          <p class="price"><span>USD 0</span></p>
-          <ul>
-            <li>Análisis ilimitados en tu navegador</li>
-            <li>Pasos y carta de cancelación</li>
-            <li>Recordatorios en tu calendario (.ics)</li>
-          </ul>
-          <a class="btn btn-ghost btn-block" href="#main">Usar ahora</a>
-        </article>
-        <article class="plan plan-featured">
-          <p class="badge">Más popular</p>
-          <h3>Personal</h3>
-          <p class="price"><span>USD 3</span>/mes</p>
-          <p class="price-alt">o USD 24 al año</p>
-          <ul>
-            <li>Alertas por correo de renovaciones y aumentos</li>
-            <li>Historial de tus análisis</li>
-            <li>Cartas personalizadas con IA</li>
-          </ul>
-          <button type="button" class="btn btn-primary btn-block" data-plan="Personal">Unirme a la lista de espera</button>
-        </article>
-        <article class="plan">
-          <h3>Equipo</h3>
-          <p class="price"><span>USD 12</span>/mes</p>
-          <p class="price-alt">Para freelancers y pymes</p>
-          <ul>
-            <li>Varias tarjetas en un solo lugar</li>
-            <li>Reporte mensual en PDF</li>
-            <li>Responsable por cada herramienta</li>
-          </ul>
-          <button type="button" class="btn btn-ghost btn-block" data-plan="Equipo">Unirme a la lista de espera</button>
-        </article>
+    <!-- ===================== GASTOS: ENTRADA ===================== -->
+    <section class="screen" data-screen="gastos" aria-labelledby="t-gastos" hidden>
+      <div class="wrap narrow">
+        <p class="step-label">Revisar mis gastos</p>
+        <h1 id="t-gastos">Sube tu estado de cuenta</h1>
+        <p class="help">El estado de cuenta <span class="aside-help">es el resumen que te da tu banco cada mes</span>. Puede ser el archivo, una foto del papel o el texto copiado.</p>
+        <div class="uploader" data-kind="estado"></div>
       </div>
     </section>
 
-    <!-- 6. FAQ -->
-    <section class="faq wrap" id="preguntas" aria-labelledby="faq-title">
-      <h2 id="faq-title">Preguntas frecuentes</h2>
-      <details>
-        <summary>¿Mis datos están seguros?</summary>
-        <p>Sí. Poda analiza el texto dentro de tu navegador. Tu estado de cuenta no se envía a ningún servidor y nunca te pedimos usuario ni clave de tu banco. Solo guardamos tus decisiones (conservar, dudar, podar) en este navegador para que no las pierdas.</p>
-      </details>
-      <details>
-        <summary>¿Con qué bancos funciona?</summary>
-        <p>Con cualquiera que te deje copiar los movimientos o descargar un CSV: bancos de Guatemala, México, Colombia y del resto de la región, además de tarjetas en dólares. Reconoce fechas como 05/11/2026 o "05 nov 2026" y montos en quetzales, dólares y otras monedas.</p>
-      </details>
-      <details>
-        <summary>¿Y si detecta algo que no es una suscripción?</summary>
-        <p>Puede pasar, por eso cada detección muestra su nivel de confianza. Si algo no es una suscripción, toca "No es suscripción" y desaparece del total. También puedes corregirle el nombre o la categoría.</p>
-      </details>
-      <details>
-        <summary>¿Poda cancela por mí?</summary>
-        <p>No. Poda no entra a tus cuentas. Te da los pasos para cancelar, el enlace oficial y una carta lista para copiar y enviar. Tú tienes el control.</p>
-      </details>
+    <!-- ===================== GASTOS: RESULTADO ===================== -->
+    <section class="screen" data-screen="resultado" aria-labelledby="t-resultado" hidden>
+      <div class="wrap narrow">
+        <h1 id="t-resultado">Esto es lo que encontré</h1>
+        <p class="help" id="res-sub"></p>
+        <div class="insights" id="insights"></div>
+
+        <details class="detail" id="detail">
+          <summary>Ver todo el detalle</summary>
+          <div class="detail-body">
+            <h2 class="h3">Suscripciones <span class="muted" id="subs-count"></span></h2>
+            <p class="muted small">Cobros que se repiten solos. Toca “Podar” en las que ya no usas.</p>
+            <div class="sum-strip" id="subs-sum"></div>
+            <ol class="subs" id="subs"></ol>
+            <div class="dismissed" id="dismissed" hidden>
+              <p class="muted small" id="dismissed-text"></p>
+              <button type="button" class="link-btn" id="btn-restore">Volver a mostrarlas</button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-block" id="btn-ics">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              Avisarme antes de cada cobro (calendario)
+            </button>
+
+            <h2 class="h3 mt">Gastos hormiga</h2>
+            <p class="muted small">Compras pequeñas que se repiten mucho. Solas no se notan; juntas, sí.</p>
+            <ul class="ants" id="ants"></ul>
+          </div>
+        </details>
+
+        <p class="center mt"><button type="button" class="link-btn" data-go="gastos" data-reset="1">Revisar otro estado de cuenta</button></p>
+      </div>
+    </section>
+
+    <!-- ===================== PODAR UNA SUSCRIPCIÓN ===================== -->
+    <section class="screen" data-screen="podar" aria-labelledby="t-podar" hidden>
+      <div class="wrap narrow" id="podar-body"></div>
+    </section>
+
+    <!-- ===================== RETO ===================== -->
+    <section class="screen" data-screen="reto" aria-labelledby="t-reto" hidden>
+      <div class="wrap narrow" id="reto-body"></div>
+    </section>
+
+    <!-- ===================== DIVIDIR ===================== -->
+    <section class="screen" data-screen="dividir" aria-labelledby="t-dividir" hidden>
+      <div class="wrap narrow">
+        <p class="step-label" id="split-step">Paso 1 de 4</p>
+
+        <div class="split-step" data-step="1">
+          <h1 id="t-dividir">Toma una foto de la cuenta</h1>
+          <p class="help">O escribe o pega lo que dice el ticket. Yo saco cada cosa y su precio.</p>
+          <div class="uploader" data-kind="ticket"></div>
+        </div>
+
+        <div class="split-step" data-step="2" hidden>
+          <h1 tabindex="-1">¿Está bien la lista?</h1>
+          <p class="help">Revisa las cosas y los precios. Puedes cambiarlos, quitar o agregar.</p>
+          <ul class="items" id="items"></ul>
+          <button type="button" class="btn btn-ghost btn-block" id="btn-add-item">+ Agregar otra cosa</button>
+          <p class="total-line" id="items-total"></p>
+          <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-step3">Siguiente</button>
+        </div>
+
+        <div class="split-step" data-step="3" hidden>
+          <h1 tabindex="-1">¿Entre cuántas personas?</h1>
+          <div class="stepper" role="group" aria-label="Número de personas">
+            <button type="button" class="step-btn" id="ppl-minus" aria-label="Una persona menos">−</button>
+            <output class="step-value" id="ppl-count" aria-live="polite">2</output>
+            <button type="button" class="step-btn" id="ppl-plus" aria-label="Una persona más">+</button>
+          </div>
+          <p class="muted small center">Los nombres son opcionales. La primera persona eres tú (quien pagó).</p>
+          <div class="names" id="names"></div>
+
+          <div class="mode" role="radiogroup" aria-label="Cómo dividir">
+            <label class="mode-opt"><input type="radio" name="mode" value="igual" checked><span><strong>Partes iguales</strong><small>Todos pagan lo mismo</small></span></label>
+            <label class="mode-opt"><input type="radio" name="mode" value="por-cosa"><span><strong>Cada quien lo suyo</strong><small>Toca cada cosa y elige quién la pidió</small></span></label>
+          </div>
+          <div id="assign" hidden></div>
+          <label class="check"><input type="checkbox" id="tip"> <span>Agregar 10% de propina</span></label>
+
+          <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-step4">Ver cuánto le toca a cada uno</button>
+        </div>
+
+        <div class="split-step" data-step="4" hidden>
+          <h1 tabindex="-1">Esto le toca a cada uno</h1>
+          <p class="help" id="split-sub"></p>
+          <div class="pay-cards" id="pay-cards"></div>
+          <button type="button" class="btn btn-ghost btn-lg btn-block" id="btn-copy-all">Copiar todo</button>
+          <p class="center mt"><button type="button" class="link-btn" id="btn-split-new">Dividir otra cuenta</button></p>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="footer">
-    <div class="wrap">
-      <p>Demo · hecho por <a href="https://hglab.co" rel="noopener">hglab.co</a></p>
-      <p class="muted small">Poda no es un banco ni un asesor financiero. Revisa siempre con tu banco antes de cancelar.</p>
+    <div class="wrap narrow">
+      <p>Poda es gratis · hecho por <a href="https://hglab.co" rel="noopener">hglab.co</a></p>
+      <p class="muted small">Poda no es un banco ni un asesor financiero. Revisa siempre con tu banco antes de cancelar algo.</p>
     </div>
   </footer>
 
-  <!-- Modal lista de espera -->
-  <dialog class="modal" id="waitlist" aria-labelledby="wl-title">
-    <form method="dialog" class="modal-body" id="wl-form">
-      <button type="submit" class="modal-x" value="cancel" aria-label="Cerrar" formnovalidate>×</button>
-      <h2 id="wl-title">Lista de espera · <span id="wl-plan">Personal</span></h2>
-      <p class="muted">Este plan todavía no existe: estamos midiendo interés. Déjanos tu correo y te avisamos cuando esté listo.</p>
-      <label class="field">
-        <span>Tu correo</span>
-        <input type="email" id="wl-email" name="email" autocomplete="email" required placeholder="tu@correo.com">
-      </label>
-      <p class="note small"><strong>Esto es una demo:</strong> tu correo se guarda solo en este navegador (localStorage). No se envía a ningún lado.</p>
-      <p class="form-msg" id="wl-msg" role="status" aria-live="polite"></p>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="wl-cancel">Cerrar</button>
-        <button type="button" class="btn btn-primary" id="wl-submit">Anotarme</button>
+  <!--
+    Espacio publicitario discreto (fijo al pie, máx. 60 px en móvil, cerrable 24 h).
+    Hoy muestra un anuncio "de la casa". Para usar AdSense más adelante:
+      1) Agrega a la CSP de public/_headers los dominios que pide Google (script-src, img-src, frame-src, connect-src).
+      2) Carga el script de AdSense desde un archivo propio o con <script async src="https://pagead2.googlesyndication.com/...">.
+      3) Reemplaza el contenido de .ad-content por el bloque <ins class="adsbygoogle" ...> (formato "banner" horizontal, alto fijo 50-60 px).
+    Reglas: nunca intersticiales, nunca videos, nunca tapar botones (el body ya deja espacio con la clase has-ad).
+  -->
+  <aside class="ad-slot" id="ad-slot" aria-label="Publicidad" hidden>
+    <div class="ad-inner">
+      <span class="ad-tag">Publicidad</span>
+      <div class="ad-content">
+        <a href="https://hglab.co" rel="noopener" target="_blank">¿Te gustó Poda? <strong>Aprende a usar IA en hglab.co</strong></a>
       </div>
-    </form>
-  </dialog>
+      <button type="button" class="ad-x" id="ad-close" aria-label="Cerrar publicidad por 24 horas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </aside>
 
-  <!-- Modal compartir -->
-  <dialog class="modal" id="share-modal" aria-labelledby="share-title">
+  <!-- Instrucciones para instalar (iPhone y otros) -->
+  <dialog class="modal" id="install-modal" aria-labelledby="install-title">
     <div class="modal-body">
-      <button type="button" class="modal-x" id="share-x" aria-label="Cerrar">×</button>
-      <h2 id="share-title">Tu tarjeta para compartir</h2>
-      <p class="muted small">Solo muestra totales. Sin nombres de servicios, fechas ni datos de tu cuenta.</p>
-      <canvas id="share-canvas" width="1080" height="1080" aria-label="Vista previa de la tarjeta para compartir"></canvas>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="share-close">Cerrar</button>
-        <a class="btn btn-primary" id="share-download" download="mi-resultado-poda.png" href="#">Descargar PNG</a>
-      </div>
+      <h2 id="install-title">Instalar Poda</h2>
+      <div id="install-steps"></div>
+      <button type="button" class="btn btn-primary btn-lg btn-block" id="install-ok">Entendido</button>
     </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <template id="tpl-uploader">
+    <label class="btn btn-primary btn-xl btn-block file-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span>Subir archivo o foto</span>
+      <input type="file" class="sr-only" data-role="file" accept="image/*,.csv,.txt,.tsv,text/csv,text/plain">
+    </label>
+    <p class="up-status" data-role="status" role="status" aria-live="polite"></p>
+    <div class="paste">
+      <label class="paste-label" data-role="paste-label">o pega aquí el texto</label>
+      <textarea data-role="text" rows="5" spellcheck="false" autocomplete="off"></textarea>
+      <button type="button" class="btn btn-dark btn-lg btn-block" data-role="go">Revisar este texto</button>
+    </div>
+    <p class="center"><button type="button" class="link-btn" data-role="sample">Usar un ejemplo</button></p>
+  </template>
 
   <script type="module" src="app.js"></script>
 </body>
