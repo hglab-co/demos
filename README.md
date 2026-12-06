@@ -18,6 +18,7 @@ navegador ──▶ demos.hglab.co/meetings/api/x ──▶ [router] ──▶ s
 | Ruta | Proyecto | Servicio |
 |---|---|---|
 | `/meetings/` | hglab Meetings (código privado, para suscriptores del Laboratorio) | `hglab-meetings-demo` |
+| `/poda/` | Poda: detector de suscripciones desde el estado de cuenta (código en `proyectos/poda/`) | `hglab-poda-demo` |
 
 ## Agregar un proyecto
 

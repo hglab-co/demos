@@ -1,0 +1,12 @@
+{
+  "name": "hglab-poda",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Poda: detecta las suscripciones y cobros recurrentes de tu estado de cuenta, en tu navegador.",
+  "scripts": {
+    "dev": "wrangler dev -c wrangler.demo.jsonc",
+    "deploy:demo": "wrangler deploy -c wrangler.demo.jsonc",
+    "test": "node --test test/"
+  }
+}

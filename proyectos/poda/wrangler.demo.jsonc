@@ -1,0 +1,7 @@
+{
+  // Demo de Poda: Worker con static assets, sin bindings ni secretos (todo corre en el navegador).
+  "name": "hglab-poda-demo",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-01-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" }
+}

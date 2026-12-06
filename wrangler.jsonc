@@ -7,7 +7,8 @@
   // Cada proyecto con demo es otro Worker, conectado por un "service binding".
   // Para agregar uno: ver docs/agregar-proyecto.md (binding aquí + una entrada en src/projects.ts).
   "services": [
-    { "binding": "MEETINGS", "service": "hglab-meetings-demo" }
+    { "binding": "MEETINGS", "service": "hglab-meetings-demo" },
+    { "binding": "PODA", "service": "hglab-poda-demo" }
   ],
 
   // Dominio propio. La zona hglab.co debe estar en esta cuenta de Cloudflare.

@@ -18,6 +18,12 @@ export const PROJECTS: Project[] = [
     binding: 'MEETINGS',
     access: 'https://hglab.co/laboratorio/meetings',
   },
+  {
+    slug: 'poda',
+    title: 'Poda',
+    description: 'Pega tu estado de cuenta y ve en segundos qué suscripciones te cobran cada mes, cuánto suman al año, cuáles subieron de precio y cómo cancelarlas. Todo corre en tu navegador: no pide la clave del banco.',
+    binding: 'PODA',
+  },
 ]
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,40}$/
