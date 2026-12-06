@@ -1,5 +1,6 @@
 // Poda — Worker de la demo. Sirve la app estática y un /api/health.
 // Sin secretos ni datos: el análisis del estado de cuenta ocurre 100% en el navegador.
+// Los assets se sirven antes que este código; sus cabeceras de seguridad están en public/_headers.
 interface Env { ASSETS: { fetch(req: Request): Promise<Response> } }
 
 const SECURITY_HEADERS: Record<string, string> = {
