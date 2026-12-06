@@ -1,7 +1,12 @@
 {
-  // Demo de Poda: Worker con static assets, sin bindings ni secretos (todo corre en el navegador).
+  // Demo de Poda: Worker con static assets. El análisis del estado de cuenta corre en el navegador.
+  // Lectura de fotos (opcional): `npx wrangler secret put ANTHROPIC_API_KEY -c wrangler.demo.jsonc`.
+  // Sin esa llave, /api/leer-imagen responde "fallback" y la app pide escribir o pegar el texto.
   "name": "hglab-poda-demo",
   "main": "src/worker.ts",
   "compatibility_date": "2025-01-01",
-  "assets": { "directory": "./public", "binding": "ASSETS" }
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "vars": { "LIMITE_IP_DIA": "15", "LIMITE_GLOBAL_DIA": "2000" }
+  // Para topes exactos entre instancias, crea un KV y agrégalo:
+  // "kv_namespaces": [{ "binding": "PODA_KV", "id": "<id>" }]
 }

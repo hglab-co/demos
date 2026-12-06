@@ -7,6 +7,6 @@
   "scripts": {
     "dev": "wrangler dev -c wrangler.demo.jsonc",
     "deploy:demo": "wrangler deploy -c wrangler.demo.jsonc",
-    "test": "node --test"
+    "test": "node --test test/*.test.mjs test/*.test.ts"
   }
 }
